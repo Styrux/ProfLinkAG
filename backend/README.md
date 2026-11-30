@@ -4,22 +4,18 @@ This is the Spring Boot backend for the ProfLink platform.
 
 ## Prerequisites
 - Java 21
-- Docker Desktop (for PostgreSQL)
 - Maven 3.9+
 
-## Run PostgreSQL
-```bash
-docker compose up -d postgres
-```
-
 ## Configure environment variables
-The application reads database settings from environment variables with local defaults:
+The backend uses the Supabase REST API. Set these values in the repository-root `.env` file
+(copy `.env.example` first) or provide them as environment variables:
 
-- `DB_URL` (default `jdbc:postgresql://localhost:5432/proflink`)
-- `DB_USERNAME` (default `proflink`)
-- `DB_PASSWORD` (default `proflink`)
+- `SUPABASE_URL` — your project URL, such as `https://your-project.supabase.co`
+- `SUPABASE_API_KEY` — a Supabase API key
 
-You can copy `.env.example` to `.env` and update values locally.
+The development profile reads `../.env` when launching Maven from the `backend` directory.
+Keep the API key secret; do not commit `.env` or expose a privileged key in frontend code.
+Supabase table access and row-level security policies must be configured in your Supabase project.
 
 ## Run the app
 ```bash
