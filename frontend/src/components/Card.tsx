@@ -8,5 +8,14 @@ interface CardProps {
 }
 
 export function Card({ children, className }: CardProps) {
-  return <div className={cn('rounded-xl border border-slate-200 bg-white p-6 shadow-sm', className)}>{children}</div>
+  return (
+    <div
+      className={cn(
+        'rounded-xl border border-slate-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-6 shadow-panel',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  )
 }

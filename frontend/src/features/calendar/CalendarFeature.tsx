@@ -210,7 +210,9 @@ export default function CalendarFeature() {
     return new Date(year, monthNumber - 1, day)
   }, [selectedDate])
   const scheduledForSelectedDate = weeklyClasses.filter(
-    entry => entry.dayOfWeek === selectedDateObject.getDay(),
+    entry =>
+      entry.dayOfWeek === selectedDateObject.getDay() &&
+      !entry.skippedDates?.includes(selectedDate),
   )
   const eventsForSelectedDate = events.filter(entry => entry.date === selectedDate)
 
@@ -234,7 +236,7 @@ export default function CalendarFeature() {
       </p>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.8fr)]">
-        <section className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-slate-900">
@@ -288,7 +290,10 @@ export default function CalendarFeature() {
               const isCurrentMonth = date.getMonth() === month.getMonth()
               const isToday = dateKey === todayKey
               const isSelected = dateKey === selectedDate
-              const hasWeeklyClass = weeklyClasses.some(entry => entry.dayOfWeek === date.getDay())
+              const hasWeeklyClass = weeklyClasses.some(
+                entry =>
+                  entry.dayOfWeek === date.getDay() && !entry.skippedDates?.includes(dateKey),
+              )
               const hasEvent = events.some(entry => entry.date === dateKey)
 
               return (
@@ -336,7 +341,7 @@ export default function CalendarFeature() {
           </div>
         </section>
 
-        <section className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
+        <section className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">

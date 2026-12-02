@@ -15,6 +15,10 @@ export default {
       },
       boxShadow: {
         soft: '0 10px 30px rgba(17, 24, 39, 0.08)',
+        panel:
+          '0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 24px rgba(74, 91, 116, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9)',
+        'panel-hover':
+          '0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 32px rgba(74, 91, 116, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95)',
       },
     },
   },

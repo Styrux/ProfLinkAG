@@ -6,6 +6,9 @@ export interface ProfessorProfile {
   college: string
   department: string
   office: string | null
+  email: string | null
+  facebook: string | null
+  linkedin: string | null
 }
 
 export interface WeeklyClass {
@@ -16,6 +19,7 @@ export interface WeeklyClass {
   startTime: string
   endTime: string
   modality: ClassModality
+  skippedDates?: string[]
 }
 
 export interface PlannerEvent {

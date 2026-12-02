@@ -1,6 +1,7 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import { MainLayout } from '../layouts/MainLayout'
+import { AdminPage } from '../pages/AdminPage'
 import { CalendarPage } from '../pages/CalendarPage'
 import { DirectoryPage } from '../pages/DirectoryPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -12,17 +13,19 @@ export function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<MainLayout />}>
-          <Route index element={<DirectoryPage />} />
-          <Route path="/schedule" element={<SchedulePage />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/offices" element={<OfficesPage />} />
-          <Route path="/login" element={<LoginPage />} />
-
-          <Route element={<ProtectedRoute />}>
-            <Route path="/admin" element={<div className="rounded-xl bg-white p-8 text-slate-700">Admin area stub</div>} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route element={<MainLayout />}>
+            <Route index element={<DirectoryPage />} />
+            <Route path="/schedule" element={<SchedulePage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/offices" element={<OfficesPage />} />
+            <Route element={<ProtectedRoute role="admin" />}>
+              <Route path="/admin" element={<AdminPage />} />
+            </Route>
           </Route>
         </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

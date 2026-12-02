@@ -181,7 +181,7 @@ export default function OfficesFeature() {
         </p>
       ) : null}
 
-      <section className="grid min-h-0 flex-1 grid-rows-[minmax(120px,0.35fr)_minmax(0,1fr)] overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm md:grid-cols-[minmax(250px,320px)_1fr] md:grid-rows-1">
+      <section className="grid min-h-0 flex-1 grid-rows-[minmax(120px,0.35fr)_minmax(0,1fr)] overflow-hidden rounded-xl border border-stone-200/80 bg-white shadow-panel md:grid-cols-[minmax(250px,320px)_1fr] md:grid-rows-1">
         <aside className="flex min-h-0 flex-col border-b border-stone-200 md:border-b-0 md:border-r">
           <div className="shrink-0 border-b border-stone-200 px-4 py-4">
             <h2 className="font-semibold text-slate-900">Department admins</h2>

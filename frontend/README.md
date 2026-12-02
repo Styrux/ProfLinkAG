@@ -30,10 +30,13 @@ VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
 ```
 
-The view must provide `id`, `name`, `college`, `department`, and `office`. Grant read-only access to
-the view only; do not use a Supabase service-role/secret key in the frontend. Email and phone are not
-queried or displayed until their consent fields are represented and enforced. In Vercel, set the
-project root directory to `frontend`, use `npm run build`, and set the output directory to `dist`.
+The `public_professors` view must provide `department_code`, `last_name`, and `given_names`, along
+with `email`, `facebook`, `linkedin` and their boolean consent columns `email_consent`,
+`facebook_consent`, and `linkedin_consent`. Each contact is requested separately with its matching
+consent filter set to `true`, and the frontend also checks for an exact `true` before displaying it.
+Grant read-only access to the view only; do not use a Supabase service-role/secret key in the
+frontend. In Vercel, set the project root directory to `frontend`, use `npm run build`, and set the
+output directory to `dist`.
 
 ## Scripts
 

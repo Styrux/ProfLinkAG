@@ -3,6 +3,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import App from './App'
 
+const authMock = vi.hoisted(() => ({
+  user: { id: 'test-admin', email: 'admin@proflink.app', role: 'admin' as const },
+  isAuthenticated: true,
+  isLoading: false,
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+}))
+
+vi.mock('./contexts/AuthContext', () => ({ useAuth: () => authMock }))
+vi.mock('./lib/supabase', () => ({
+  getSupabaseClient: () => ({
+    auth: {
+      getSession: async () => ({
+        data: { session: { access_token: 'test-access-token' } },
+        error: null,
+      }),
+    },
+  }),
+}))
+
 describe('App', () => {
   beforeEach(() => {
     vi.stubEnv('VITE_SUPABASE_URL', 'https://test-project.supabase.co')
@@ -13,11 +33,9 @@ describe('App', () => {
         ok: true,
         json: async () => [
           {
-            id: 'professor-1',
-            name: 'Professor Rivera',
-            college: 'College of Science',
-            department: 'Mathematics',
-            office: 'Room 101',
+            department_code: 'CS',
+            last_name: 'Rivera',
+            given_names: 'Professor',
           },
         ],
       }),

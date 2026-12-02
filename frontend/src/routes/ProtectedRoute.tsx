@@ -1,17 +1,19 @@
-import { Outlet } from 'react-router-dom'
+import { Navigate, Outlet } from 'react-router-dom'
 
 import { useAuth } from '../hooks/useAuth'
+import type { UserRole } from '../types/auth'
 
-export function ProtectedRoute() {
-  const { isAuthenticated } = useAuth()
+export function ProtectedRoute({ role }: { role?: UserRole }) {
+  const { isAuthenticated, isLoading, user } = useAuth()
 
-  if (!isAuthenticated) {
+  if (isLoading)
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-        This route is protected and will check role-based access after the auth flow is implemented.
-      </div>
+      <p role="status" className="p-8 text-center">
+        Checking your session...
+      </p>
     )
-  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (role && user?.role !== role) return <Navigate to="/" replace />
 
   return <Outlet />
 }

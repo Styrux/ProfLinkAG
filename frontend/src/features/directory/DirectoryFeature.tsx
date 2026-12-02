@@ -21,8 +21,7 @@ const weekdays = [
 function ContactDetail({ label, value }: { label: string; value: string | null }) {
   return (
     <p className="truncate text-xs text-stone-600">
-      <span className="font-medium text-stone-700">{label}:</span>{' '}
-      {value ?? 'Not listed'}
+      <span className="font-medium text-stone-700">{label}:</span> {value ?? 'Not shared'}
     </p>
   )
 }
@@ -39,7 +38,7 @@ function ProfessorCard({
       type="button"
       aria-label={`View ${professor.name}`}
       onClick={() => onSelect(professor)}
-      className="flex min-h-44 w-full items-start gap-4 rounded-lg border border-stone-200 bg-[#f2f2e8] p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-pup-maroon/30 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
+      className="flex min-h-44 w-full items-start gap-4 rounded-lg border border-stone-200/80 bg-gradient-to-br from-[#f8f8f1] via-[#f2f2e8] to-[#ececdf] p-4 text-left shadow-panel transition duration-200 hover:-translate-y-0.5 hover:border-pup-maroon/30 hover:shadow-panel-hover focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
     >
       <span
         aria-hidden="true"
@@ -56,6 +55,9 @@ function ProfessorCard({
         <span className="text-xs text-stone-600">{professor.department}</span>
         <span className="mt-2 flex flex-col gap-0.5">
           <ContactDetail label="Office" value={professor.office} />
+          <ContactDetail label="Email" value={professor.email} />
+          <ContactDetail label="Facebook" value={professor.facebook} />
+          <ContactDetail label="LinkedIn" value={professor.linkedin} />
         </span>
       </span>
     </button>
@@ -320,7 +322,7 @@ export default function DirectoryFeature() {
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(220px,0.65fr)]">
           <section
             aria-label="Directory filters"
-            className="flex flex-col gap-3 rounded-md border border-stone-300 bg-white p-3 shadow-sm sm:flex-row sm:items-center"
+            className="flex flex-col gap-3 rounded-lg border border-stone-200/80 bg-gradient-to-br from-white to-slate-50 p-3 shadow-panel sm:flex-row sm:items-center"
           >
             <div className="flex items-center gap-2 text-sm text-stone-600 sm:mr-1">
               <svg
@@ -380,7 +382,7 @@ export default function DirectoryFeature() {
 
           <Link
             to="/schedule"
-            className="flex min-h-[60px] items-center justify-center gap-3 rounded-md border border-stone-200 bg-white px-4 py-3 text-sm font-medium text-stone-600 shadow-sm transition hover:border-pup-maroon/30 hover:text-pup-maroon"
+            className="flex min-h-[60px] items-center justify-center gap-3 rounded-lg border border-stone-200/80 bg-gradient-to-br from-white to-slate-50 px-4 py-3 text-sm font-medium text-stone-600 shadow-panel transition hover:-translate-y-0.5 hover:border-pup-maroon/30 hover:shadow-panel-hover hover:text-pup-maroon"
           >
             <svg
               aria-hidden="true"
@@ -412,8 +414,14 @@ export default function DirectoryFeature() {
       ) : null}
 
       <section aria-label="Professor directory" className="mt-6 sm:mt-8">
+        <p className="mb-3 text-xs text-stone-500">
+          Contact details appear only after per-field consent is available in the public directory.
+        </p>
         {professorsLoading ? (
-          <p role="status" className="rounded-md border border-stone-200 p-8 text-center text-sm text-stone-600">
+          <p
+            role="status"
+            className="rounded-md border border-stone-200 p-8 text-center text-sm text-stone-600"
+          >
             Loading professors...
           </p>
         ) : professorsError ? (

@@ -53,4 +53,33 @@ describe('CalendarFeature', () => {
       }),
     ])
   })
+
+  it('does not show a weekly class occurrence skipped for this date', () => {
+    const today = new Date()
+    const dateKey = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-')
+    window.localStorage.setItem(
+      'proflink.weekly-classes.v1',
+      JSON.stringify([
+        {
+          id: 'class-1',
+          professorId: 'demo-professor-1',
+          professorName: 'Sample Professor 1',
+          dayOfWeek: today.getDay(),
+          startTime: '09:00',
+          endTime: '10:30',
+          modality: 'online',
+          skippedDates: [dateKey],
+        },
+      ]),
+    )
+
+    render(<CalendarFeature />)
+
+    expect(screen.queryByText('Sample Professor 1')).not.toBeInTheDocument()
+    expect(screen.getByText('Nothing planned for this day yet.')).toBeInTheDocument()
+  })
 })

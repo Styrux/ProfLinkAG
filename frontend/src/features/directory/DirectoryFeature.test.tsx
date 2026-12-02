@@ -4,22 +4,72 @@ import { MemoryRouter } from 'react-router-dom'
 
 import DirectoryFeature from './DirectoryFeature'
 
+vi.mock('../../lib/supabase', () => ({
+  getSupabaseClient: () => ({
+    auth: {
+      getSession: async () => ({
+        data: { session: { access_token: 'test-access-token' } },
+        error: null,
+      }),
+    },
+  }),
+}))
+
 const professors = [
   {
-    id: 'professor-1',
-    name: 'Professor Rivera',
-    college: 'College of Science',
-    department: 'Mathematics',
-    office: 'Room 101',
+    department_code: 'CS',
+    last_name: 'Rivera',
+    given_names: 'Professor',
   },
   {
-    id: 'professor-2',
-    name: 'Professor Santos',
-    college: 'College of Engineering',
-    department: 'Computer Engineering',
-    office: null,
+    department_code: 'CE',
+    last_name: 'Santos',
+    given_names: 'Professor',
   },
 ]
+
+const consentedContacts = {
+  email: [
+    {
+      department_code: 'CS',
+      last_name: 'Rivera',
+      given_names: 'Professor',
+      email: 'rivera@example.invalid',
+      email_consent: true,
+    },
+  ],
+  facebook: [
+    {
+      department_code: 'CS',
+      last_name: 'Rivera',
+      given_names: 'Professor',
+      facebook: 'facebook.invalid/professor-rivera',
+      facebook_consent: true,
+    },
+  ],
+  linkedin: [
+    {
+      department_code: 'CS',
+      last_name: 'Rivera',
+      given_names: 'Professor',
+      linkedin: 'linkedin.invalid/in/professor-rivera',
+      linkedin_consent: true,
+    },
+  ],
+}
+
+function directoryResponse(input: unknown) {
+  const url = new URL(String(input))
+  const selected = url.searchParams.get('select')?.split(',') ?? []
+  const contactField = (['email', 'facebook', 'linkedin'] as const).find(field =>
+    selected.includes(field),
+  )
+
+  return {
+    ok: true,
+    json: async () => (contactField ? consentedContacts[contactField] : professors),
+  }
+}
 
 function renderDirectory() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -37,13 +87,7 @@ describe('DirectoryFeature', () => {
     window.localStorage.clear()
     vi.stubEnv('VITE_SUPABASE_URL', 'https://test-project.supabase.co')
     vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'test-publishable-key')
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => professors,
-      }),
-    )
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(directoryResponse))
   })
 
   afterEach(() => {
@@ -51,7 +95,7 @@ describe('DirectoryFeature', () => {
     vi.unstubAllGlobals()
   })
 
-  it('loads professors from the public view and lets a student add a weekly reminder', async () => {
+  it('loads professors and consented contact details and lets a student add a weekly reminder', async () => {
     renderDirectory()
 
     fireEvent.click(await screen.findByRole('button', { name: 'View Professor Rivera' }))
@@ -78,9 +122,28 @@ describe('DirectoryFeature', () => {
 
     const [requestUrl] = vi.mocked(fetch).mock.calls[0]
     expect(String(requestUrl)).toContain('public_professors')
-    expect(String(requestUrl)).toContain('id%2Cname%2Ccollege%2Cdepartment%2Coffice')
-    expect(String(requestUrl)).not.toContain('email')
-    expect(String(requestUrl)).not.toContain('phone')
+    for (const [, request] of vi.mocked(fetch).mock.calls) {
+      expect((request?.headers as Record<string, string>).Authorization).toBe(
+        'Bearer test-access-token',
+      )
+    }
+    const baseRequestUrl = new URL(String(requestUrl))
+    expect(baseRequestUrl.searchParams.get('select')).toBe('department_code,last_name,given_names')
+    const contactRequests = vi.mocked(fetch).mock.calls.slice(1)
+    expect(contactRequests).toHaveLength(3)
+    for (const [url] of contactRequests) {
+      const requestUrl = new URL(String(url))
+      const selected = requestUrl.searchParams.get('select')?.split(',') ?? []
+      const contactField = (['email', 'facebook', 'linkedin'] as const).find(field =>
+        selected.includes(field),
+      )
+      expect(contactField).toBeTruthy()
+      expect(requestUrl.searchParams.get(`${contactField}_consent`)).toBe('eq.true')
+    }
+    expect(await screen.findByText('rivera@example.invalid')).toBeInTheDocument()
+    expect(screen.getByText('facebook.invalid/professor-rivera')).toBeInTheDocument()
+    expect(screen.getByText('linkedin.invalid/in/professor-rivera')).toBeInTheDocument()
+    expect(screen.getAllByText('Not shared')).toHaveLength(5)
   })
 
   it('rejects a class timeframe where the end is before the start', async () => {
@@ -128,7 +191,7 @@ describe('DirectoryFeature', () => {
     renderDirectory()
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load professors from Supabase (HTTP 401).',
+      'Could not load professors from Supabase (HTTP 401)',
     )
     expect(screen.queryByRole('button', { name: 'View Professor Rivera' })).not.toBeInTheDocument()
   })

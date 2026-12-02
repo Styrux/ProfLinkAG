@@ -15,7 +15,7 @@ export const studentServicesDepartments = [
   { code: 'CTHTM', name: 'College of Tourism, Hospitality and Transportation Management' },
   { code: 'DOCTORATE', name: 'Doctorate Degree Programs' },
   { code: 'GRADDIP', name: 'Graduate Diploma Program' },
-  { code: 'IOT', name: 'Institute of Technology' },
+  { code: 'ITECH', name: 'Institute of Technology' },
   { code: 'MASTERS', name: "Master's Degree Programs" },
   { code: 'OUS', name: 'Open University System' },
   { code: 'SHS', name: 'Senior High School' },
