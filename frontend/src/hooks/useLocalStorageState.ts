@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+
+const storageChangeEvent = 'proflink:local-storage-change'
 
 export function useLocalStorageState<T>(key: string, initialValue: T) {
   const [storedValue, setStoredValue] = useState(() => {
@@ -15,6 +17,16 @@ export function useLocalStorageState<T>(key: string, initialValue: T) {
       }
     }
   })
+
+  useEffect(() => {
+    function syncStoredValue(event: Event) {
+      const { key: changedKey, value } = (event as CustomEvent<{ key: string; value: T }>).detail
+      if (changedKey === key) setStoredValue({ value, error: null })
+    }
+
+    window.addEventListener(storageChangeEvent, syncStoredValue)
+    return () => window.removeEventListener(storageChangeEvent, syncStoredValue)
+  }, [key])
 
   function setValue(value: T) {
     try {

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import App from './App'
@@ -20,11 +20,33 @@ vi.mock('./lib/supabase', () => ({
         error: null,
       }),
     },
+    from: () => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        is: () => query,
+        then: (resolve: (value: { count: number; error: null }) => unknown) =>
+          Promise.resolve({ count: 0, error: null }).then(resolve),
+      }
+      return query
+    },
+    channel: () => ({
+      on() {
+        return this
+      },
+      subscribe() {
+        return this
+      },
+    }),
+    removeChannel: async () => undefined,
   }),
 }))
 
 describe('App', () => {
   beforeEach(() => {
+    authMock.isAuthenticated = true
+    authMock.isLoading = false
+    window.history.replaceState({}, '', '/')
     vi.stubEnv('VITE_SUPABASE_URL', 'https://test-project.supabase.co')
     vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'test-publishable-key')
     vi.stubGlobal(
@@ -47,7 +69,64 @@ describe('App', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows the public landing page and opens a blurred login dialog', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'ProfLink', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('Centralized Professor Directory and Scheduling System')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /ProfLink's yellow star mascot/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Login' }))
+
+    expect(screen.getByRole('dialog', { name: 'Log into ProfLink!' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Student ID' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Close login' })).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for Access' }))
+    expect(screen.getByRole('dialog', { name: 'Request access' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeRequired()
+    expect(screen.getByRole('textbox', { name: 'Program' })).toBeRequired()
+    expect(screen.getByRole('textbox', { name: 'Section' })).toBeRequired()
+    expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAttribute('type', 'email')
+  })
+
+  it('opens the landing-page login dialog when a protected route requires authentication', () => {
+    authMock.isAuthenticated = false
+    window.history.replaceState({}, '', '/directory')
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Log into ProfLink!' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Student ID' })).toBeRequired()
+  })
+
+  it('routes legacy /login URLs to the landing page', () => {
+    authMock.isAuthenticated = false
+    window.history.replaceState({}, '', '/login')
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App />
+      </QueryClientProvider>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'ProfLink', level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Login' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Log into ProfLink!' })).not.toBeInTheDocument()
+  })
+
   it('renders the main app shell and a professor from Supabase', async () => {
+    window.history.replaceState({}, '', '/directory')
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>
@@ -57,6 +136,7 @@ describe('App', () => {
 
     expect(screen.getByRole('link', { name: 'ProfLink home' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Messages' })).toHaveAttribute('href', '/messages')
     expect(screen.getByRole('searchbox', { name: 'Search professors' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /View my schedule/ })).toHaveAttribute(
       'href',

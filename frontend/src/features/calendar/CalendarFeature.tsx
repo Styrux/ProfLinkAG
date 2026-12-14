@@ -1,5 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
+import { useToast } from '../../components/toastContext'
 import { useLocalStorageState } from '../../hooks/useLocalStorageState'
 import type { ClassModality, PlannerEvent, WeeklyClass } from '../../types/planner'
 
@@ -44,18 +45,18 @@ function AddCalendarItemDialog({
   onClose: () => void
   onSave: (item: PlannerEvent) => void
 }) {
+  const { notify } = useToast()
   const [category, setCategory] = useState<'class' | 'university'>('class')
   const [title, setTitle] = useState('')
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [modality, setModality] = useState<ClassModality>('in-person')
-  const [error, setError] = useState<string | null>(null)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     if (startTime >= endTime) {
-      setError('End time must be later than start time.')
+      notify({ message: 'End time must be later than start time.' })
       return
     }
 
@@ -71,12 +72,12 @@ function AddCalendarItemDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-calendar-item-title"
-        className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+        className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
       >
         <h2 id="add-calendar-item-title" className="text-xl font-semibold text-slate-900">
           Add to {formatSelectedDate(date)}
@@ -162,23 +163,17 @@ function AddCalendarItemDialog({
             </fieldset>
           ) : null}
 
-          {error ? (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
-
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-stone-300 px-4 py-2 text-sm text-slate-700 hover:bg-stone-50"
+              className="app-secondary-button rounded-md px-4 py-2 text-sm"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-md bg-pup-maroon px-4 py-2 text-sm font-medium text-white hover:bg-[#690000]"
+              className="app-primary-button rounded-md px-4 py-2 text-sm font-medium text-white"
             >
               Save entry
             </button>
@@ -190,6 +185,7 @@ function AddCalendarItemDialog({
 }
 
 export default function CalendarFeature() {
+  const { notify } = useToast()
   const today = new Date()
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState(() => toDateKey(today))
@@ -202,6 +198,11 @@ export default function CalendarFeature() {
     [],
   )
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+
+  useEffect(() => {
+    const storageError = weeklyStorageError ?? eventStorageError
+    if (storageError) notify({ message: storageError })
+  }, [eventStorageError, notify, weeklyStorageError])
 
   const todayKey = toDateKey(today)
   const monthDays = useMemo(() => getMonthDays(month), [month])
@@ -352,17 +353,11 @@ export default function CalendarFeature() {
             <button
               type="button"
               onClick={() => setIsDialogOpen(true)}
-              className="shrink-0 rounded-md bg-pup-maroon px-3 py-2 text-xs font-medium text-white hover:bg-[#690000]"
+              className="app-primary-button shrink-0 rounded-md px-3 py-2 text-xs font-medium text-white"
             >
               Add entry
             </button>
           </div>
-
-          {weeklyStorageError || eventStorageError ? (
-            <p role="alert" className="mt-4 text-sm text-red-700">
-              {weeklyStorageError ?? eventStorageError}
-            </p>
-          ) : null}
 
           <div className="mt-5 space-y-3">
             {scheduledForSelectedDate.map(entry => (

@@ -2,6 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Peace Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/peace-sans.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Open Sauce Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/open-sauce-sans-regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Open Sauce Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/open-sauce-sans-semibold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Open Sauce Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/open-sauce-sans-bold.ttf') format('truetype');
+}
+
 :root {
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   line-height: 1.5;
@@ -18,11 +50,169 @@ html {
   scroll-behavior: smooth;
 }
 
+@keyframes landing-reveal {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes popup-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popup-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.popup-panel {
+  animation: popup-slide-down 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.popup-backdrop {
+  animation: popup-fade 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popup-panel,
+  .popup-backdrop {
+    animation: none;
+  }
+}
+
+.landing-page,
+.app-page-background {
+  font-family: 'Open Sauce Sans', sans-serif;
+  background-color: #fff;
+  background-image:
+    linear-gradient(to right, rgb(71 85 105 / 16%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(71 85 105 / 16%) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.app-glass-panel {
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    border-radius: 24px;
+    background:
+      radial-gradient(ellipse at 8% 0%, rgba(245, 179, 1, 0.1), transparent 42%),
+      linear-gradient(
+        135deg,
+        rgba(255, 255, 255, 0.76),
+        rgba(255, 255, 255, 0.48) 56%,
+        rgba(253, 242, 242, 0.56)
+      );
+    box-shadow:
+      0 22px 60px rgba(15, 23, 42, 0.1),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .app-glass-panel {
+      background-color: rgba(255, 255, 255, 0.94);
+    }
+}
+
+.app-primary-button {
+    border-radius: 0.75rem;
+    background-color: #800000;
+    font-weight: 700;
+    box-shadow: 0 8px 18px rgba(128, 0, 0, 0.2);
+    transition:
+      transform 160ms ease,
+      background-color 160ms ease,
+      box-shadow 160ms ease;
+}
+
+.app-primary-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    background-color: #690000;
+    box-shadow: 0 10px 22px rgba(128, 0, 0, 0.24);
+}
+
+.app-primary-button:focus-visible,
+.app-secondary-button:focus-visible {
+    outline: 2px solid #800000;
+    outline-offset: 2px;
+}
+
+.app-secondary-button {
+    border: 1px solid rgba(128, 0, 0, 0.25);
+    border-radius: 0.75rem;
+    background: rgba(255, 255, 255, 0.65);
+    color: #800000;
+    font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    transition:
+      transform 160ms ease,
+      background-color 160ms ease,
+      border-color 160ms ease;
+}
+
+.app-secondary-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: rgba(128, 0, 0, 0.45);
+    background: rgba(255, 255, 255, 0.9);
+}
+
+.landing-glass-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(245, 179, 1, 0.1), transparent 42%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.76),
+      rgba(255, 255, 255, 0.48) 56%,
+      rgba(253, 242, 242, 0.56)
+    );
+  box-shadow:
+    0 22px 60px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .landing-glass-panel {
+    background-color: rgba(255, 255, 255, 0.94);
+  }
+}
+
+.proflink-wordmark {
+  font-family: 'Peace Sans', sans-serif;
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  background: #f8fafc;
+  caret-color: #800000;
 }
 
 #root {
@@ -50,4 +240,5 @@ body {
   a {
     @apply no-underline;
   }
+
 }

@@ -14,8 +14,11 @@ The backend uses the Supabase REST API. Set these values in the repository-root 
 - `SUPABASE_API_KEY` — a Supabase API key
 
 The development profile reads `../.env` when launching Maven from the `backend` directory.
-Keep the API key secret; do not commit `.env` or expose a privileged key in frontend code.
-Supabase table access and row-level security policies must be configured in your Supabase project.
+Keep the API key out of source control and frontend code. Authenticated API requests must include
+the Supabase session's `Authorization: Bearer <access-token>` header; the backend validates it with
+Supabase Auth and forwards it to PostgREST so the caller's row-level security policies apply.
+Configure the required tables, views, RPC function, grants, and row-level security policies in the
+Supabase project. Prefer a publishable/anon API key when the project's grants permit it.
 
 ## Run the app
 ```bash
@@ -27,3 +30,27 @@ The app will start on `http://localhost:8080`.
 
 - Health endpoint: `http://localhost:8080/api/v1/health`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
+
+## Feature API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/professors` | Read the professor directory; contact values are returned only when their per-field consent flag is true. |
+| `POST` | `/api/v1/professors` | Add a professor as an authenticated administrator; email, Facebook, and LinkedIn consent default to false. |
+| `GET` | `/api/v1/colleges` | List colleges. |
+| `GET` | `/api/v1/departments` | List college departments. |
+| `POST` | `/api/v1/access-requests` | Submit a public access request. |
+| `GET` | `/api/v1/messages` | Read messages visible to the authenticated user through RLS. |
+| `POST` | `/api/v1/messages` | Send a message using only `recipient_id` and `body`; the request must not include a sender ID. |
+| `GET` | `/api/v1/messages/unread-count` | Count unread messages addressed to the authenticated user. |
+| `GET` | `/api/v1/messages/recipients` | List chat recipients for ITECH administrators. |
+| `PATCH` | `/api/v1/messages/read?senderId=<uuid>` | Mark unread messages from one conversation as read. |
+| `GET` | `/api/v1/offices/department-admins` | Read department-admin profiles through the `get_department_admins` RPC. |
+
+The schedule builder and personal calendar currently persist in browser local storage, and login is
+handled directly by Supabase Auth; they do not have backend data endpoints. The frontend also uses
+Supabase Realtime directly for live message updates.
+
+For message inserts that omit `sender_id`, configure the `messages.sender_id` column to populate
+from the authenticated Supabase user (for example, with a `auth.uid()` default) and retain an
+insert policy that verifies the sender. The backend does not accept a client-supplied sender ID.

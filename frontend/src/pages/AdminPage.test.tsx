@@ -1,0 +1,108 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ToastProvider } from '../components/Toast'
+
+const mocks = vi.hoisted(() => ({
+  createProfessor: vi.fn(),
+  deleteProfessor: vi.fn(),
+  fetchDepartments: vi.fn(),
+  fetchColleges: vi.fn(),
+  fetchProfessors: vi.fn(),
+}))
+
+vi.mock('../api/professors', () => mocks)
+
+import { AdminPage } from './AdminPage'
+
+describe('AdminPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.fetchColleges.mockResolvedValue([
+      { code: 'CS', name: 'College of Science' },
+      { code: 'CE', name: 'College of Engineering' },
+    ])
+    mocks.fetchDepartments.mockResolvedValue([
+      { id: 20, collegeCode: 'CE', name: 'Civil Engineering' },
+      { id: 10, collegeCode: 'CS', name: 'Computer Science' },
+    ])
+    mocks.fetchProfessors.mockResolvedValue([])
+    mocks.deleteProfessor.mockResolvedValue(undefined)
+  })
+
+  it('shows only departments belonging to the selected college', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AdminPage />
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    const college = await screen.findByRole('combobox', { name: 'College' })
+    await screen.findByRole('option', { name: 'College of Science (CS)' })
+    const department = screen.getByRole('combobox', { name: 'Department' })
+    expect(department).toBeDisabled()
+
+    fireEvent.change(college, { target: { value: 'CS' } })
+    expect(college).toHaveValue('CS')
+    await waitFor(() => expect(department).toBeEnabled())
+    expect(within(department).getByRole('option', { name: 'Computer Science' })).toBeInTheDocument()
+    expect(within(department).queryByRole('option', { name: 'Civil Engineering' })).toBeNull()
+
+    fireEvent.change(college, { target: { value: 'CE' } })
+    expect(
+      within(department).getByRole('option', { name: 'Civil Engineering' }),
+    ).toBeInTheDocument()
+    expect(within(department).queryByRole('option', { name: 'Computer Science' })).toBeNull()
+  })
+
+  it('asks for confirmation before permanently removing the selected professor', async () => {
+    const professor = {
+      id: 'CS-Lovelace-Ada',
+      name: 'Ada Lovelace',
+      givenNames: 'Ada',
+      lastName: 'Lovelace',
+      collegeCode: 'CS',
+      collegeName: 'College of Science',
+      departmentId: 10,
+      departmentName: 'Computer Science',
+      office: null,
+      email: null,
+      facebook: null,
+      linkedin: null,
+      phone: null,
+      phone_consent: false,
+    }
+    mocks.fetchProfessors.mockResolvedValueOnce([professor]).mockResolvedValue([])
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AdminPage />
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    await screen.findByRole('option', {
+      name: 'Ada Lovelace (CS) — Computer Science',
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Professor to remove' }), {
+      target: { value: professor.id },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove professor' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('cannot be undone')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }))
+
+    await waitFor(() =>
+      expect(mocks.deleteProfessor).toHaveBeenCalledWith(professor, expect.anything()),
+    )
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('option', { name: 'Ada Lovelace (CS) — Computer Science' }),
+      ).not.toBeInTheDocument(),
+    )
+  })
+})

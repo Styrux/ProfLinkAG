@@ -1,45 +1,130 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { BriefcaseBusiness, Check, Link2, Mail, Phone, Plus } from 'lucide-react'
 
-import { fetchProfessors } from '../../api/professors'
+import { fetchDepartments, fetchProfessors } from '../../api/professors'
+import { useToast } from '../../components/toastContext'
 import { useLocalStorageState } from '../../hooks/useLocalStorageState'
+import { undoItem } from '../../lib/scheduleActions'
+import { toTitleCase } from '../../lib/name'
 import type { ClassModality, ProfessorProfile, WeeklyClass } from '../../types/planner'
+import { TimeWheel } from './TimeWheel'
+import { to24HourTime, toMinutes, type TimeValue } from './timeUtils'
+import { logHistory } from '../schedule/scheduleHistory'
 
 const weeklyClassStorageKey = 'proflink.weekly-classes.v1'
 
 const weekdays = [
-  { value: 1, label: 'Monday' },
-  { value: 2, label: 'Tuesday' },
-  { value: 3, label: 'Wednesday' },
-  { value: 4, label: 'Thursday' },
-  { value: 5, label: 'Friday' },
-  { value: 6, label: 'Saturday' },
-  { value: 0, label: 'Sunday' },
+  { value: 1, label: 'Mon' },
+  { value: 2, label: 'Tue' },
+  { value: 3, label: 'Wed' },
+  { value: 4, label: 'Thu' },
+  { value: 5, label: 'Fri' },
+  { value: 6, label: 'Sat' },
+  { value: 0, label: 'Sun' },
 ]
 
-function ContactDetail({ label, value }: { label: string; value: string | null }) {
+const contactActionClass =
+  'group/contact inline-flex h-8 w-8 shrink-0 items-center justify-center gap-0 overflow-hidden rounded-full border border-slate-200 p-0 text-slate-600 transition-[width,gap,border-color,background-color,color,padding] duration-200 ease-out hover:gap-1.5 hover:pl-2 hover:pr-2 hover:border-pup-maroon/30 hover:bg-[#FDF2F2] hover:text-[#800000] focus-visible:gap-1.5 focus-visible:pl-2 focus-visible:pr-2 focus-visible:border-pup-maroon/30 focus-visible:bg-[#FDF2F2] focus-visible:text-[#800000] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pup-maroon/30 motion-reduce:transition-none'
+const contactIconClass = 'h-4 w-4 shrink-0'
+const contactLabelClass =
+  'max-w-0 overflow-hidden whitespace-nowrap text-xs font-medium opacity-0 transition-[max-width,opacity] duration-150 ease-out group-hover/contact:max-w-[4rem] group-hover/contact:opacity-100 group-focus-visible/contact:max-w-[4rem] group-focus-visible/contact:opacity-100 motion-reduce:transition-none'
+
+function externalUrl(value: string) {
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`
+}
+
+async function copyContact(value: string, label: string, notify: (toast: { message: string }) => void) {
+  try {
+    await navigator.clipboard.writeText(value)
+    notify({ message: `${label} copied.` })
+  } catch {
+    notify({ message: `Could not copy ${label.toLowerCase()}.` })
+  }
+}
+
+function EmailAction({ email }: { email: string }) {
+  const { notify } = useToast()
+
   return (
-    <p className="truncate text-xs text-stone-600">
-      <span className="font-medium text-stone-700">{label}:</span> {value ?? 'Not shared'}
-    </p>
+    <button
+      type="button"
+      aria-label="Copy professor email"
+      title="Copy email address"
+      onClick={() => void copyContact(email, 'Email', notify)}
+      className={`${contactActionClass} hover:w-[4.5rem] focus-visible:w-[4.5rem]`}
+    >
+      <Mail aria-hidden="true" className={contactIconClass} />
+      <span aria-hidden="true" className={contactLabelClass}>
+        Email
+      </span>
+    </button>
+  )
+}
+
+function PhoneAction({ phone }: { phone: string }) {
+  const { notify } = useToast()
+
+  return (
+    <button
+      type="button"
+      aria-label={`Copy phone number ${phone}`}
+      title="Copy phone number"
+      onClick={() => void copyContact(phone, 'Phone number', notify)}
+      className={`${contactActionClass} hover:w-[4.75rem] focus-visible:w-[4.75rem]`}
+    >
+      <Phone aria-hidden="true" className={contactIconClass} />
+      <span aria-hidden="true" className={contactLabelClass}>
+        Phone
+      </span>
+    </button>
+  )
+}
+
+function AddToScheduleButton({
+  name,
+  added,
+  onClick,
+}: {
+  name: string
+  added?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={added ? `Edit ${name} in schedule` : `Add ${name} to schedule`}
+      title={added ? 'In your schedule' : 'Add to schedule'}
+      onClick={event => {
+        event.stopPropagation()
+        onClick()
+      }}
+      className={`absolute bottom-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-full transition duration-150 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#800000] focus-visible:outline-offset-2 ${
+        added
+          ? 'border border-[#800000] bg-[#FDF2F2] text-[#800000] hover:bg-[#6B0000] hover:text-white'
+          : 'bg-[#800000] text-white shadow-[0_2px_6px_rgba(128,0,0,0.3)] hover:bg-[#6B0000]'
+      }`}
+    >
+      {added ? <Check aria-hidden="true" size={18} /> : <Plus aria-hidden="true" size={18} />}
+    </button>
   )
 }
 
 function ProfessorCard({
   professor,
   onSelect,
+  added,
 }: {
   professor: ProfessorProfile
   onSelect: (professor: ProfessorProfile) => void
+  added: boolean
 }) {
+  const displayName = toTitleCase(professor.name)
+
   return (
-    <button
-      type="button"
-      aria-label={`View ${professor.name}`}
-      onClick={() => onSelect(professor)}
-      className="flex min-h-44 w-full items-start gap-4 rounded-lg border border-stone-200/80 bg-gradient-to-br from-[#f8f8f1] via-[#f2f2e8] to-[#ececdf] p-4 text-left shadow-panel transition duration-200 hover:-translate-y-0.5 hover:border-pup-maroon/30 hover:shadow-panel-hover focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
-    >
+    <article className="relative flex min-h-44 items-start gap-4 rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)] transition duration-200 hover:-translate-y-0.5 hover:border-pup-maroon/30">
       <span
         aria-hidden="true"
         className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[3px] border-stone-900 text-stone-900"
@@ -49,18 +134,74 @@ function ProfessorCard({
           <path d="M5 36a15 15 0 0 1 30 0z" />
         </svg>
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm font-semibold text-slate-800">{professor.name}</span>
-        <span className="text-xs leading-snug text-stone-600">{professor.college}</span>
-        <span className="text-xs text-stone-600">{professor.department}</span>
-        <span className="mt-2 flex flex-col gap-0.5">
-          <ContactDetail label="Office" value={professor.office} />
-          <ContactDetail label="Email" value={professor.email} />
-          <ContactDetail label="Facebook" value={professor.facebook} />
-          <ContactDetail label="LinkedIn" value={professor.linkedin} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1 pb-10 pr-11">
+        <button
+          type="button"
+          aria-label={`View ${displayName}`}
+          onClick={() => onSelect(professor)}
+          className="truncate self-start py-1 text-left text-base font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
+        >
+          {displayName}
+        </button>
+        <span className="flex min-w-0 flex-nowrap items-center gap-1.5">
+          <span
+            title={professor.collegeName ?? undefined}
+            className="shrink-0 rounded-full bg-[#FDF2F2] px-2.5 py-1 text-xs font-medium text-[#800000]"
+          >
+            {professor.collegeCode}
+          </span>
+          {professor.departmentName ? (
+            <span
+              title={professor.departmentName}
+              className="min-w-0 max-w-full truncate rounded-full bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#334155]"
+            >
+              {professor.departmentName}
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-auto flex items-center gap-2 pt-2">
+          {professor.email ? <EmailAction email={professor.email} /> : null}
+          {professor.facebook ? (
+            <a
+              href={externalUrl(professor.facebook)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Facebook"
+              title="Facebook"
+              className={`${contactActionClass} hover:w-[6.5rem] hover:pr-2.5 focus-visible:w-[6.5rem] focus-visible:pr-2.5`}
+            >
+              <Link2 aria-hidden="true" className={contactIconClass} />
+              <span aria-hidden="true" className={contactLabelClass}>
+                Facebook
+              </span>
+            </a>
+          ) : null}
+          {professor.linkedin ? (
+            <a
+              href={externalUrl(professor.linkedin)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="LinkedIn"
+              title="LinkedIn"
+              className={`${contactActionClass} hover:w-[5.5rem] focus-visible:w-[5.5rem]`}
+            >
+              <BriefcaseBusiness aria-hidden="true" className={contactIconClass} />
+              <span aria-hidden="true" className={contactLabelClass}>
+                LinkedIn
+              </span>
+            </a>
+          ) : null}
+          {professor.phone && professor.phone_consent ? (
+            <PhoneAction phone={professor.phone} />
+          ) : null}
         </span>
       </span>
-    </button>
+      <AddToScheduleButton
+        name={professor.name}
+        added={added}
+        onClick={() => onSelect(professor)}
+      />
+    </article>
   )
 }
 
@@ -73,47 +214,78 @@ function AddToScheduleDialog({
   professor: ProfessorProfile
   weeklyClasses: WeeklyClass[]
   onClose: () => void
-  onSave: (entry: WeeklyClass) => void
+  onSave: (entries: WeeklyClass[]) => void
 }) {
-  const [dayOfWeek, setDayOfWeek] = useState('1')
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
+  const { notify } = useToast()
+  const [selectedDays, setSelectedDays] = useState<number[]>([])
+  const [subjectCode, setSubjectCode] = useState('')
+  const [subjectDescription, setSubjectDescription] = useState('')
+  const [startTime, setStartTime] = useState<TimeValue>({
+    h: 9,
+    m: 0,
+    p: 0,
+  })
+  const [endTime, setEndTime] = useState<TimeValue>({
+    h: 10,
+    m: 0,
+    p: 0,
+  })
   const [modality, setModality] = useState<ClassModality>('in-person')
-  const [error, setError] = useState<string | null>(null)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (startTime >= endTime) {
-      setError('End time must be later than start time.')
+    const trimmedSubjectCode = subjectCode.trim()
+    const trimmedSubjectDescription = subjectDescription.trim()
+    if (!trimmedSubjectCode || !trimmedSubjectDescription) {
+      notify({ message: 'Enter both a subject code and subject description.' })
       return
     }
 
-    const selectedDay = Number(dayOfWeek)
+    if (selectedDays.length === 0) {
+      notify({ message: 'Select at least one class day.' })
+      return
+    }
+
+    const startMinutes = toMinutes(startTime)
+    const endMinutes = toMinutes(endTime)
+    if (startMinutes >= endMinutes) {
+      notify({ message: 'End time must be later than start time.' })
+      return
+    }
+
+    const formattedStartTime = to24HourTime(startTime)
+    const formattedEndTime = to24HourTime(endTime)
     if (
       weeklyClasses.some(
         entry =>
-          entry.dayOfWeek === selectedDay && startTime < entry.endTime && endTime > entry.startTime,
+          selectedDays.includes(entry.dayOfWeek) &&
+          formattedStartTime < entry.endTime &&
+          formattedEndTime > entry.startTime,
       )
     ) {
-      setError('This timeframe overlaps another class on the selected day.')
+      notify({ message: 'This timeframe overlaps another class on the selected day.' })
       return
     }
 
-    onSave({
-      id: crypto.randomUUID(),
-      professorId: professor.id,
-      professorName: professor.name,
-      dayOfWeek: selectedDay,
-      startTime,
-      endTime,
-      modality,
-    })
+    onSave(
+      selectedDays.map(dayOfWeek => ({
+        id: crypto.randomUUID(),
+        professorId: professor.id,
+        professorName: professor.name,
+        subjectCode: trimmedSubjectCode,
+        subjectDescription: trimmedSubjectDescription,
+        dayOfWeek,
+        startTime: formattedStartTime,
+        endTime: formattedEndTime,
+        modality,
+      })),
+    )
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+      className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
       onMouseDown={event => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -122,7 +294,7 @@ function AddToScheduleDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-professor-title"
-        className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+        className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
       >
         <h2 id="add-professor-title" className="text-xl font-semibold text-slate-900">
           Add professor to your schedule?
@@ -133,89 +305,112 @@ function AddToScheduleDialog({
         </p>
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-            Class day
-            <select
-              value={dayOfWeek}
-              onChange={event => setDayOfWeek(event.target.value)}
-              className="h-10 rounded-md border border-stone-300 bg-white px-3 outline-none focus:border-pup-maroon"
-            >
-              {weekdays.map(day => (
-                <option key={day.value} value={day.value}>
-                  {day.label}
-                </option>
-              ))}
-            </select>
+          <label className="block">
+            <span className="block text-sm font-medium text-slate-700">Subject code</span>
+            <input
+              type="text"
+              name="subjectCode"
+              required
+              value={subjectCode}
+              onChange={event => setSubjectCode(event.target.value)}
+              className="mt-1 block w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-[#800000] focus:outline-none focus:ring-2 focus:ring-pup-maroon/20"
+            />
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-              Starts
-              <input
-                type="time"
-                required
-                value={startTime}
-                onChange={event => setStartTime(event.target.value)}
-                className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
-              />
+          <label className="block">
+            <span className="block text-sm font-medium text-slate-700">Subject description</span>
+            <input
+              type="text"
+              name="subjectDescription"
+              required
+              value={subjectDescription}
+              onChange={event => setSubjectDescription(event.target.value)}
+              className="mt-1 block w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-[#800000] focus:outline-none focus:ring-2 focus:ring-pup-maroon/20"
+            />
+          </label>
+
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-slate-700">Class day</legend>
+            <div className="flex flex-wrap gap-2">
+              {weekdays.map(day => {
+                const isSelected = selectedDays.includes(day.value)
+                return (
+                  <button
+                    key={day.value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() =>
+                      setSelectedDays(days =>
+                        isSelected
+                          ? days.filter(value => value !== day.value)
+                          : [...days, day.value],
+                      )
+                    }
+                    className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                      isSelected
+                        ? 'border-[#800000] bg-[#800000] text-white'
+                        : 'border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {day.label}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+
+          <div className="flex gap-3">
+            <label className="min-w-0 flex-1">
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">Starts</span>
+              <TimeWheel value={startTime} onChange={setStartTime} label="Starts" />
             </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-              Ends
-              <input
-                type="time"
-                required
-                value={endTime}
-                onChange={event => setEndTime(event.target.value)}
-                className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
-              />
+            <label className="min-w-0 flex-1">
+              <span className="mb-1.5 block text-sm font-medium text-slate-700">Ends</span>
+              <TimeWheel value={endTime} onChange={setEndTime} label="Ends" />
             </label>
           </div>
 
           <fieldset>
             <legend className="mb-2 text-sm font-medium text-slate-700">Class format</legend>
-            <div className="flex gap-4 text-sm text-slate-700">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="class-modality"
-                  value="in-person"
-                  checked={modality === 'in-person'}
-                  onChange={() => setModality('in-person')}
-                  className="accent-pup-maroon"
-                />
-                Face to face
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="class-modality"
-                  value="online"
-                  checked={modality === 'online'}
-                  onChange={() => setModality('online')}
-                  className="accent-pup-maroon"
-                />
-                Online
-              </label>
+            <div role="radiogroup" aria-label="Class format" className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['in-person', 'Face to face'],
+                  ['online', 'Online'],
+                ] as const
+              ).map(([value, label]) => {
+                const isSelected = modality === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setModality(value)}
+                    className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                      isSelected
+                        ? 'border-[#800000] bg-[#800000] text-white'
+                        : 'border-[#CBD5E1] bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
             </div>
           </fieldset>
-
-          {error ? (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-stone-300 px-4 py-2 text-sm text-slate-700 hover:bg-stone-50"
+              className="app-secondary-button rounded-md px-4 py-2 text-sm"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="rounded-md bg-pup-maroon px-4 py-2 text-sm font-medium text-white hover:bg-[#690000]"
+              className="app-primary-button rounded-md px-4 py-2 text-sm font-medium text-white"
             >
               Add to schedule
             </button>
@@ -227,6 +422,7 @@ function AddToScheduleDialog({
 }
 
 export default function DirectoryFeature() {
+  const { notify } = useToast()
   const {
     data: professors = [],
     error: professorsError,
@@ -236,57 +432,98 @@ export default function DirectoryFeature() {
     queryKey: ['professors'],
     queryFn: fetchProfessors,
   })
+  const { data: availableDepartments = [], error: departmentsError } = useQuery({
+    queryKey: ['college-departments'],
+    queryFn: fetchDepartments,
+  })
   const [weeklyClasses, setWeeklyClasses, storageError] = useLocalStorageState<WeeklyClass[]>(
     weeklyClassStorageKey,
     [],
   )
   const [search, setSearch] = useState('')
-  const [college, setCollege] = useState('')
-  const [department, setDepartment] = useState('')
+  const [selectedCollege, setSelectedCollege] = useState('')
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState('')
   const [selectedProfessor, setSelectedProfessor] = useState<ProfessorProfile | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const scheduledIds = new Set(weeklyClasses.map(entry => entry.professorId))
 
-  const colleges = useMemo(
-    () => [...new Set(professors.map(professor => professor.college))],
-    [professors],
-  )
+  useEffect(() => {
+    if (professorsError) {
+      notify({
+        message:
+          professorsError instanceof Error
+            ? professorsError.message
+            : 'Could not load the professor directory.',
+        actionLabel: 'Retry',
+        onAction: () => void refetchProfessors(),
+      })
+    }
+  }, [notify, professorsError, refetchProfessors])
+
+  useEffect(() => {
+    if (departmentsError) {
+      notify({ message: `Could not load departments: ${departmentsError.message}` })
+    }
+  }, [departmentsError, notify])
+
+  useEffect(() => {
+    if (storageError) notify({ message: storageError })
+  }, [notify, storageError])
+
+  const colleges = useMemo(() => {
+    const options = new Map<string, string | null>()
+    professors.forEach(professor => {
+      if (!options.get(professor.collegeCode) && professor.collegeName) {
+        options.set(professor.collegeCode, professor.collegeName)
+      } else if (!options.has(professor.collegeCode)) {
+        options.set(professor.collegeCode, null)
+      }
+    })
+    return [...options.entries()]
+      .map(([code, name]) => ({ code, name, label: name ? `${name} (${code})` : code }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  }, [professors])
   const departments = useMemo(
-    () => [
-      ...new Set(
-        professors
-          .filter(professor => !college || professor.college === college)
-          .map(professor => professor.department),
+    () =>
+      availableDepartments.filter(
+        department => !selectedCollege || department.collegeCode === selectedCollege,
       ),
-    ],
-    [college, professors],
+    [availableDepartments, selectedCollege],
   )
-
   const filteredProfessors = professors.filter(professor => {
     const query = search.trim().toLowerCase()
-    const matchesQuery =
-      !query ||
-      [professor.name, professor.college, professor.department].some(value =>
-        value.toLowerCase().includes(query),
-      )
-    return (
-      matchesQuery &&
-      (!college || professor.college === college) &&
-      (!department || professor.department === department)
-    )
+    const collegeOk = !selectedCollege || professor.collegeCode === selectedCollege
+    const deptOk =
+      !selectedDepartmentId || String(professor.departmentId) === String(selectedDepartmentId)
+    const searchOk =
+      !query || `${professor.name} ${professor.email ?? ''}`.toLowerCase().includes(query)
+    return collegeOk && deptOk && searchOk
   })
 
-  function saveClass(entry: WeeklyClass) {
-    if (!setWeeklyClasses([...weeklyClasses, entry])) return
-    setNotice(`${entry.professorName} was added to your weekly schedule.`)
+  function saveClass(entries: WeeklyClass[]) {
+    if (!setWeeklyClasses([...weeklyClasses, ...entries])) return
+    const professorName = toTitleCase(entries[0]?.professorName ?? '')
+    const classCode = entries[0]?.subjectCode ?? null
+    const item = logHistory({
+      type: 'added',
+      professorName,
+      classCode,
+      entries,
+    })
+    const classLabel = `${professorName}${classCode ? ` (${classCode})` : ''}`
+    notify({
+      message: `${classLabel} was added to your recurring schedule.`,
+      actionLabel: 'Undo',
+      onAction: () => undoItem(item),
+    })
     setSelectedProfessor(null)
   }
 
   return (
     <div className="mx-auto w-full max-w-[1400px]">
-      <div className="flex flex-col gap-3">
+      <div>
         <form
           role="search"
-          className="flex w-full gap-2"
+          className="flex w-full flex-wrap items-center gap-2"
           onSubmit={event => event.preventDefault()}
         >
           <label htmlFor="directory-search" className="sr-only">
@@ -298,120 +535,56 @@ export default function DirectoryFeature() {
             value={search}
             onChange={event => setSearch(event.target.value)}
             placeholder="Search..."
-            className="h-10 min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-4 text-sm text-slate-800 shadow-sm outline-none placeholder:text-stone-400 focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/15"
+            className="h-10 min-w-[180px] flex-[1_1_220px] rounded-md border border-[#E2E8F0] bg-white px-4 text-sm text-slate-800 shadow-sm outline-none placeholder:text-stone-400 focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/15"
           />
-          <button
-            type="submit"
-            aria-label="Search"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-stone-300 bg-white text-stone-600 shadow-sm transition hover:bg-stone-50 hover:text-pup-maroon"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
+          <label className="min-w-[140px] flex-[1_1_160px]">
+            <span className="sr-only">College</span>
+            <select
+              aria-label="College"
+              value={selectedCollege}
+              onChange={event => {
+                setSelectedCollege(event.target.value)
+                setSelectedDepartmentId('')
+              }}
+              className="h-10 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-sm text-slate-700 outline-none focus:border-pup-maroon"
             >
-              <circle cx="10.8" cy="10.8" r="6.8" />
-              <path d="m16 16 4.5 4.5" />
-            </svg>
-          </button>
-        </form>
+              <option value="">All colleges</option>
+              {colleges.map(({ code, label }) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(220px,0.65fr)]">
-          <section
-            aria-label="Directory filters"
-            className="flex flex-col gap-3 rounded-lg border border-stone-200/80 bg-gradient-to-br from-white to-slate-50 p-3 shadow-panel sm:flex-row sm:items-center"
-          >
-            <div className="flex items-center gap-2 text-sm text-stone-600 sm:mr-1">
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              >
-                <path d="M4 6h16M4 12h11M4 18h6" />
-              </svg>
-              <span className="text-xs">Filter by</span>
-            </div>
-
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
-                College
-              </span>
-              <select
-                aria-label="College"
-                value={college}
-                onChange={event => {
-                  setCollege(event.target.value)
-                  setDepartment('')
-                }}
-                className="h-9 w-full rounded-md border border-stone-200 bg-stone-50 px-3 text-xs text-stone-600 outline-none focus:border-pup-maroon"
-              >
-                <option value="">All colleges</option>
-                {colleges.map(item => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-stone-400">
-                Department
-              </span>
-              <select
-                aria-label="Department"
-                value={department}
-                onChange={event => setDepartment(event.target.value)}
-                className="h-9 w-full rounded-md border border-stone-200 bg-stone-50 px-3 text-xs text-stone-600 outline-none focus:border-pup-maroon"
-              >
-                <option value="">All departments</option>
-                {departments.map(item => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </section>
+          <label className="min-w-[140px] flex-[1_1_160px]">
+            <span className="sr-only">Department</span>
+            <select
+              aria-label="Department"
+              value={selectedDepartmentId}
+              onChange={event => setSelectedDepartmentId(event.target.value)}
+              className="h-10 w-full rounded-md border border-[#E2E8F0] bg-white px-3 text-sm text-slate-700 outline-none focus:border-pup-maroon"
+            >
+              <option value="">All departments</option>
+              {departments.map(item => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           <Link
             to="/schedule"
-            className="flex min-h-[60px] items-center justify-center gap-3 rounded-lg border border-stone-200/80 bg-gradient-to-br from-white to-slate-50 px-4 py-3 text-sm font-medium text-stone-600 shadow-panel transition hover:-translate-y-0.5 hover:border-pup-maroon/30 hover:shadow-panel-hover hover:text-pup-maroon"
+            className="app-primary-button inline-flex h-10 min-w-fit items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
           >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-            >
-              <rect x="4" y="5" width="16" height="15" rx="2" />
-              <path d="M8 3v4M16 3v4M4 10h16M8 14h3M8 17h5" />
-              <circle cx="18" cy="17" r="3" fill="white" />
-              <path d="M18 15.5v1.7l1.2.7" />
-            </svg>
-            <span>View my schedule ({weeklyClasses.length})</span>
+            <span>View my schedule</span>
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-xs text-white">
+              {weeklyClasses.length}
+            </span>
           </Link>
-        </div>
+        </form>
       </div>
-
-      {storageError ? (
-        <p role="alert" className="mt-4 text-sm text-red-700">
-          {storageError}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="mt-4 text-sm text-green-800">
-          {notice}
-        </p>
-      ) : null}
 
       <section aria-label="Professor directory" className="mt-6 sm:mt-8">
         <p className="mb-3 text-xs text-stone-500">
@@ -426,11 +599,7 @@ export default function DirectoryFeature() {
           </p>
         ) : professorsError ? (
           <div className="rounded-md border border-red-200 bg-red-50 p-6 text-center">
-            <p role="alert" className="text-sm text-red-800">
-              {professorsError instanceof Error
-                ? professorsError.message
-                : 'Could not load the professor directory.'}
-            </p>
+            <p className="text-sm text-red-800">The professor directory is unavailable.</p>
             <button
               type="button"
               onClick={() => void refetchProfessors()}
@@ -446,6 +615,7 @@ export default function DirectoryFeature() {
                 key={professor.id}
                 professor={professor}
                 onSelect={setSelectedProfessor}
+                added={scheduledIds.has(professor.id)}
               />
             ))}
           </div>
@@ -457,12 +627,15 @@ export default function DirectoryFeature() {
       </section>
 
       {selectedProfessor ? (
-        <AddToScheduleDialog
-          professor={selectedProfessor}
-          weeklyClasses={weeklyClasses}
-          onClose={() => setSelectedProfessor(null)}
-          onSave={saveClass}
-        />
+        createPortal(
+          <AddToScheduleDialog
+            professor={selectedProfessor}
+            weeklyClasses={weeklyClasses}
+            onClose={() => setSelectedProfessor(null)}
+            onSave={saveClass}
+          />,
+          document.body,
+        )
       ) : null}
     </div>
   )

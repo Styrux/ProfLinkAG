@@ -3,131 +3,149 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import OfficesFeature from './OfficesFeature'
 import { studentServicesDepartments } from './studentServicesDepartments'
 
+const supabaseMocks = vi.hoisted(() => ({
+  adminRows: [] as Array<Record<string, unknown>>,
+  from: vi.fn(),
+  insertPayloads: [] as Array<Record<string, unknown>>,
+  insertedMessage: {} as Record<string, unknown>,
+  messageRows: [] as Array<Record<string, unknown>>,
+  realtimeCallback: undefined as ((payload: { new: unknown }) => void) | undefined,
+  updatedRead: false,
+}))
+
+vi.mock('../../lib/supabase', () => ({
+  getSupabaseClient: () => ({
+    from: supabaseMocks.from,
+    rpc: async () => ({ data: supabaseMocks.adminRows, error: null }),
+    channel: () => ({
+      on: (_event: string, _filter: unknown, callback: (payload: { new: unknown }) => void) => {
+        supabaseMocks.realtimeCallback = callback
+        return {
+          subscribe: () => ({}),
+        }
+      },
+    }),
+    removeChannel: async () => undefined,
+  }),
+}))
+
+type QueryResult = {
+  data: Array<Record<string, unknown>> | Record<string, unknown> | null
+  error: null
+}
+
+function createQuery(table: string) {
+  let result: QueryResult = {
+    data: table === 'messages' ? supabaseMocks.messageRows : [],
+    error: null,
+  }
+  const query = {
+    select: () => query,
+    or: () => query,
+    order: () => query,
+    eq: () => query,
+    is: () => {
+      supabaseMocks.updatedRead = true
+      return query
+    },
+    update: () => query,
+    insert: (payload: Record<string, unknown>) => {
+      supabaseMocks.insertPayloads.push(payload)
+      result = { data: supabaseMocks.insertedMessage, error: null }
+      supabaseMocks.messageRows.push(supabaseMocks.insertedMessage)
+      return query
+    },
+    single: () => Promise.resolve(result),
+    then: (resolve: (value: QueryResult) => unknown, reject?: (reason: unknown) => unknown) =>
+      Promise.resolve(result).then(resolve, reject),
+  }
+  return query
+}
+
+const user = { id: 'student-user', email: 'user@proflink.app', role: 'user' as const }
+
 describe('OfficesFeature', () => {
   beforeEach(() => {
-    window.localStorage.clear()
+    supabaseMocks.adminRows = [
+      { id: 'itech-admin', student_id: '2025-09915-MN-0', department: 'ITECH' },
+    ]
+    supabaseMocks.from.mockImplementation((table: string) => createQuery(table))
+    supabaseMocks.insertPayloads = []
+    supabaseMocks.messageRows = []
+    supabaseMocks.realtimeCallback = undefined
+    supabaseMocks.updatedRead = false
+    supabaseMocks.insertedMessage = {
+      id: 'message-new',
+      sender_id: user.id,
+      recipient_id: 'itech-admin',
+      body: 'Question about student services',
+      created_at: '2026-12-05T10:00:00.000Z',
+      read_at: null,
+    }
   })
 
-  it('lists every supplied college and stores a local message for its admin chat', () => {
-    render(<OfficesFeature />)
+  it('lists departments and sends the selected department message to its real admin account', async () => {
+    render(<OfficesFeature user={user} />)
 
+    expect(
+      await screen.findByText(
+        'No messages yet. Send a message to the department admin to start the conversation.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /admin chat/ })).toHaveLength(20)
     expect(studentServicesDepartments).toHaveLength(20)
 
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: /College of Computer and Information Sciences admin chat/,
-      }),
-    )
     fireEvent.change(screen.getByLabelText('Write a message'), {
       target: { value: 'Question about student services' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     const conversation = screen.getByRole('region', { name: 'Selected department conversation' })
-    expect(within(conversation).getByText('Question about student services')).toBeInTheDocument()
-    const stored = JSON.parse(
-      window.localStorage.getItem('proflink.student-services-conversations.v1') ?? '{}',
-    ) as Record<string, { messages: Array<{ body: string; sender: string }> }>
-    expect(stored.CCIS.messages[0]).toMatchObject({
-      body: 'Question about student services',
-      sender: 'student',
-    })
-  })
-
-  it('marks simulated messages unread, moves the conversation up, and clears unread on open', () => {
-    render(<OfficesFeature />)
-
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: /College of Computer and Information Sciences admin chat/,
-      }),
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Simulate incoming message' }))
-
-    const unreadRow = screen.getByRole('button', { name: /admin chat, 1 unread/ })
-    expect(unreadRow).toHaveClass('bg-sky-50')
     expect(
-      within(screen.getByRole('navigation', { name: 'Department admin chats' })).getAllByRole(
-        'button',
-      )[0],
-    ).toBe(unreadRow)
-    const unreadName = unreadRow.getAttribute('aria-label')
-    expect(unreadName).toBeTruthy()
-    fireEvent.click(unreadRow)
-
-    const openedRow = screen.getByRole('button', {
-      name: unreadName?.replace(', 1 unread', '') ?? '',
-    })
-    expect(openedRow).toHaveClass('bg-[#f2f2e8]')
-    expect(openedRow).not.toHaveClass('bg-sky-50')
-    expect(
-      within(screen.getByRole('region', { name: 'Selected department conversation' })).getByText(
-        /New message from the .* department admin\./,
-      ),
+      await within(conversation).findByText('Question about student services'),
     ).toBeInTheDocument()
-
-    const stored = JSON.parse(
-      window.localStorage.getItem('proflink.student-services-conversations.v1') ?? '{}',
-    ) as Record<string, { unreadCount: number; messages: Array<{ sender: string }> }>
-    const unreadDepartment = Object.values(stored).find(conversation =>
-      conversation.messages.some(message => message.sender === 'admin'),
-    )
-    expect(unreadDepartment?.unreadCount).toBe(0)
-  })
-
-  it('migrates existing message arrays without losing their messages and scrolls on open', async () => {
-    window.localStorage.setItem(
-      'proflink.student-services-conversations.v1',
-      JSON.stringify({
-        CCIS: [{ id: 'existing', body: 'Existing local note', sentAt: new Date().toISOString() }],
-      }),
-    )
-
-    render(<OfficesFeature />)
-    const messageList = document.querySelector('[aria-live="polite"]')
-    expect(messageList).toBeInTheDocument()
-    Object.defineProperty(messageList, 'scrollHeight', { configurable: true, value: 1000 })
-    let scrollPosition = 0
-    Object.defineProperty(messageList, 'scrollTop', {
-      configurable: true,
-      get: () => scrollPosition,
-      set: value => {
-        scrollPosition = value
+    expect(supabaseMocks.insertPayloads).toEqual([
+      {
+        sender_id: 'student-user',
+        recipient_id: 'itech-admin',
+        body: 'Question about student services',
       },
-    })
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: /College of Computer and Information Sciences admin chat/,
-      }),
-    )
-
-    const conversation = screen.getByRole('region', { name: 'Selected department conversation' })
-    expect(within(conversation).getByText('Existing local note')).toBeInTheDocument()
-    await waitFor(() => {
-      expect(messageList?.scrollTop).toBe(1000)
-    })
+    ])
   })
 
-  it('scrolls to the latest message after sending', async () => {
-    render(<OfficesFeature />)
-    const messageList = document.querySelector('[aria-live="polite"]')
-    expect(messageList).toBeInTheDocument()
-    Object.defineProperty(messageList, 'scrollHeight', { configurable: true, value: 1200 })
-    let scrollPosition = 0
-    Object.defineProperty(messageList, 'scrollTop', {
-      configurable: true,
-      get: () => scrollPosition,
-      set: value => {
-        scrollPosition = value
+  it('shows incoming admin messages from the shared realtime messages table and marks them read', async () => {
+    render(<OfficesFeature user={user} />)
+    await screen.findByText(
+      'No messages yet. Send a message to the department admin to start the conversation.',
+    )
+
+    supabaseMocks.realtimeCallback?.({
+      new: {
+        id: 'admin-message',
+        sender_id: 'itech-admin',
+        recipient_id: user.id,
+        body: 'Please share your concern.',
+        created_at: '2026-12-05T10:01:00.000Z',
+        read_at: null,
       },
     })
 
-    fireEvent.change(screen.getByLabelText('Write a message'), {
-      target: { value: 'Scroll to my latest note' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(
+      await within(
+        screen.getByRole('region', { name: 'Selected department conversation' }),
+      ).findByText('Please share your concern.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(supabaseMocks.updatedRead).toBe(true))
+  })
 
-    await waitFor(() => expect(messageList?.scrollTop).toBe(1200))
+  it('disables sending when a department has no connected admin account', async () => {
+    supabaseMocks.adminRows = []
+    render(<OfficesFeature user={user} />)
+
+    expect(
+      await screen.findByText('No department admin account is connected for this unit yet.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Write a message' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   })
 })

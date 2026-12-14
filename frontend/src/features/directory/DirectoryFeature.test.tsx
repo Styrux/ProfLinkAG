@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 
+import { ToastProvider } from '../../components/Toast'
 import DirectoryFeature from './DirectoryFeature'
 
 vi.mock('../../lib/supabase', () => ({
@@ -18,14 +19,24 @@ vi.mock('../../lib/supabase', () => ({
 const professors = [
   {
     department_code: 'CS',
+    department_name: 'College of Science',
+    college_department_id: 10,
+    college_department_name: 'Computer Science',
     last_name: 'Rivera',
     given_names: 'Professor',
   },
   {
     department_code: 'CE',
+    department_name: 'College of Engineering',
+    college_department_id: 20,
+    college_department_name: 'Civil Engineering',
     last_name: 'Santos',
     given_names: 'Professor',
   },
+]
+const departments = [
+  { id: 20, college_code: 'CE', name: 'Civil Engineering' },
+  { id: 10, college_code: 'CS', name: 'Computer Science' },
 ]
 
 const consentedContacts = {
@@ -56,12 +67,25 @@ const consentedContacts = {
       linkedin_consent: true,
     },
   ],
+  phone: [
+    {
+      department_code: 'CS',
+      last_name: 'Rivera',
+      given_names: 'Professor',
+      phone: '09123456789',
+      phone_consent: true,
+    },
+  ],
 }
 
 function directoryResponse(input: unknown) {
   const url = new URL(String(input))
+  if (url.pathname.endsWith('/college_departments')) {
+    return { ok: true, json: async () => departments }
+  }
+
   const selected = url.searchParams.get('select')?.split(',') ?? []
-  const contactField = (['email', 'facebook', 'linkedin'] as const).find(field =>
+  const contactField = (['email', 'facebook', 'linkedin', 'phone'] as const).find(field =>
     selected.includes(field),
   )
 
@@ -75,11 +99,32 @@ function renderDirectory() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
-        <DirectoryFeature />
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter>
+          <DirectoryFeature />
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   )
+}
+
+function setWheelValue(label: string, value: number, itemCount: number, loop = true) {
+  const wheel = screen.getByRole('spinbutton', { name: label })
+  Object.defineProperty(wheel, 'scrollTop', {
+    configurable: true,
+    value: (loop ? itemCount + value : value) * 48,
+  })
+  fireEvent.scroll(wheel)
+  act(() => vi.advanceTimersByTime(100))
+}
+
+function fillSubjectDetails() {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Subject code' }), {
+    target: { value: 'CS 101' },
+  })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Subject description' }), {
+    target: { value: 'Introduction to Computer Science' },
+  })
 }
 
 describe('DirectoryFeature', () => {
@@ -98,13 +143,28 @@ describe('DirectoryFeature', () => {
   it('loads professors and consented contact details and lets a student add a weekly reminder', async () => {
     renderDirectory()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'View Professor Rivera' }))
-    expect(screen.getByRole('dialog')).toHaveTextContent('Add professor to your schedule?')
-    fireEvent.change(screen.getByLabelText('Class day'), { target: { value: '3' } })
-    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '09:00' } })
-    fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '10:30' } })
-    fireEvent.click(screen.getByLabelText('Online'))
+    expect(
+      await screen.findByRole('option', { name: 'College of Science (CS)' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'College of Engineering (CE)' })).toBeInTheDocument()
+    expect(screen.getByTitle('College of Science')).toHaveTextContent('CS')
+    expect(screen.getByTitle('Computer Science')).toHaveTextContent('Computer Science')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Professor Rivera to schedule' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Add professor to your schedule?')
+    expect(dialog.parentElement?.parentElement).toBe(document.body)
+    fillSubjectDetails()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Wed' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Thu' }))
+    setWheelValue('Starts hour', 11, 12)
+    setWheelValue('Starts AM or PM', 1, 2, false)
+    setWheelValue('Ends hour', 0, 12)
+    setWheelValue('Ends minute', 30, 60)
+    setWheelValue('Ends AM or PM', 1, 2, false)
+    fireEvent.click(screen.getByRole('radio', { name: 'Online' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
+    vi.useRealTimers()
 
     const savedClasses = JSON.parse(
       window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]',
@@ -112,48 +172,114 @@ describe('DirectoryFeature', () => {
     expect(savedClasses).toEqual([
       expect.objectContaining({
         professorName: 'Professor Rivera',
+        subjectCode: 'CS 101',
+        subjectDescription: 'Introduction to Computer Science',
         dayOfWeek: 3,
+        startTime: '12:00',
+        endTime: '13:30',
+        modality: 'online',
+      }),
+      expect.objectContaining({
+        professorName: 'Professor Rivera',
+        subjectCode: 'CS 101',
+        subjectDescription: 'Introduction to Computer Science',
+        dayOfWeek: 4,
+        startTime: '12:00',
+        endTime: '13:30',
         modality: 'online',
       }),
     ])
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Professor Rivera was added to your weekly schedule.',
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Professor Rivera (CS 101) was added to your recurring schedule.',
     )
+    const editScheduleButton = screen.getByRole('button', {
+      name: 'Edit Professor Rivera in schedule',
+    })
+    expect(editScheduleButton).toHaveAttribute('title', 'In your schedule')
+    fireEvent.click(editScheduleButton)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(
+      JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]'),
+    ).toHaveLength(0)
 
-    const [requestUrl] = vi.mocked(fetch).mock.calls[0]
-    expect(String(requestUrl)).toContain('public_professors')
+    const requestUrls = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)))
     for (const [, request] of vi.mocked(fetch).mock.calls) {
       expect((request?.headers as Record<string, string>).Authorization).toBe(
         'Bearer test-access-token',
       )
     }
-    const baseRequestUrl = new URL(String(requestUrl))
-    expect(baseRequestUrl.searchParams.get('select')).toBe('department_code,last_name,given_names')
-    const contactRequests = vi.mocked(fetch).mock.calls.slice(1)
-    expect(contactRequests).toHaveLength(3)
-    for (const [url] of contactRequests) {
-      const requestUrl = new URL(String(url))
+    const baseRequestUrl = requestUrls.find(
+      url =>
+        url.pathname.endsWith('/public_professors') &&
+        url.searchParams.get('select')?.includes('college_department_id'),
+    )
+    expect(baseRequestUrl).toBeDefined()
+    expect(baseRequestUrl.searchParams.get('select')).toBe(
+      'department_code,department_name,college_department_id,college_department_name,last_name,given_names',
+    )
+    const departmentRequest = requestUrls.find(url => url.pathname.endsWith('/college_departments'))
+    expect(departmentRequest?.searchParams.get('select')).toBe('id,college_code,name')
+    expect(departmentRequest?.searchParams.get('order')).toBe('name.asc')
+    const contactRequests = requestUrls.filter(url =>
+      ['email_consent', 'facebook_consent', 'linkedin_consent', 'phone_consent'].some(field =>
+        url.searchParams.has(field),
+      ),
+    )
+    expect(contactRequests).toHaveLength(4)
+    for (const requestUrl of contactRequests) {
       const selected = requestUrl.searchParams.get('select')?.split(',') ?? []
-      const contactField = (['email', 'facebook', 'linkedin'] as const).find(field =>
+      const contactField = (['email', 'facebook', 'linkedin', 'phone'] as const).find(field =>
         selected.includes(field),
       )
       expect(contactField).toBeTruthy()
       expect(requestUrl.searchParams.get(`${contactField}_consent`)).toBe('eq.true')
     }
-    expect(await screen.findByText('rivera@example.invalid')).toBeInTheDocument()
-    expect(screen.getByText('facebook.invalid/professor-rivera')).toBeInTheDocument()
-    expect(screen.getByText('linkedin.invalid/in/professor-rivera')).toBeInTheDocument()
-    expect(screen.getAllByText('Not shared')).toHaveLength(5)
+    const emailButton = screen.getByRole('button', { name: 'Copy professor email' })
+    expect(emailButton).toHaveAttribute('title', 'Copy email address')
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    fireEvent.click(emailButton)
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(writeText).toHaveBeenCalledWith('rivera@example.invalid')
+    expect(screen.getByRole('link', { name: 'Facebook' })).toHaveAttribute(
+      'href',
+      'https://facebook.invalid/professor-rivera',
+    )
+    expect(screen.getByRole('link', { name: 'LinkedIn' })).toHaveAttribute(
+      'href',
+      'https://linkedin.invalid/in/professor-rivera',
+    )
+    const phoneButton = screen.getByRole('button', { name: 'Copy phone number 09123456789' })
+    fireEvent.click(phoneButton)
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(writeText).toHaveBeenLastCalledWith('09123456789')
+    expect(emailButton).toHaveTextContent('Email')
+    expect(screen.getByRole('link', { name: 'Facebook' })).toHaveTextContent('Facebook')
+    expect(screen.getByRole('link', { name: 'LinkedIn' })).toHaveTextContent('LinkedIn')
+    expect(screen.queryByText(/Not shared/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Facebook:/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/LinkedIn:/)).not.toBeInTheDocument()
   })
 
   it('rejects a class timeframe where the end is before the start', async () => {
     renderDirectory()
     fireEvent.click(await screen.findByRole('button', { name: 'View Professor Rivera' }))
-    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '10:00' } })
-    fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '09:00' } })
+    fillSubjectDetails()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
+    setWheelValue('Starts hour', 9, 12)
+    setWheelValue('Ends hour', 8, 12)
     fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
+    vi.useRealTimers()
 
-    expect(screen.getByRole('alert')).toHaveTextContent('End time must be later than start time.')
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'End time must be later than start time.',
+    )
     expect(window.localStorage.getItem('proflink.weekly-classes.v1')).toBeNull()
   })
 
@@ -174,11 +300,15 @@ describe('DirectoryFeature', () => {
     )
     renderDirectory()
     fireEvent.click(await screen.findByRole('button', { name: 'View Professor Rivera' }))
-    fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '09:30' } })
-    fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '10:30' } })
+    fillSubjectDetails()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
+    setWheelValue('Starts minute', 30, 60)
+    setWheelValue('Ends minute', 30, 60)
     fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
+    vi.useRealTimers()
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(await screen.findByRole('status')).toHaveTextContent(
       'This timeframe overlaps another class on the selected day.',
     )
     expect(
@@ -186,13 +316,62 @@ describe('DirectoryFeature', () => {
     ).toHaveLength(1)
   })
 
+  it('requires a subject code and description before adding a class', async () => {
+    renderDirectory()
+    fireEvent.click(await screen.findByRole('button', { name: 'View Professor Rivera' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
+
+    const form = screen.getByRole('textbox', { name: 'Subject code' }).closest('form')
+    if (!form) throw new Error('Subject form was not found.')
+    fireEvent.submit(form)
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Enter both a subject code and subject description.',
+    )
+    expect(screen.getByRole('textbox', { name: 'Subject code' })).toBeRequired()
+    expect(screen.getByRole('textbox', { name: 'Subject description' })).toBeRequired()
+    expect(window.localStorage.getItem('proflink.weekly-classes.v1')).toBeNull()
+  })
+
   it('shows a loading error rather than demo data when Supabase is unavailable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }))
     renderDirectory()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not load professors from Supabase (HTTP 401)',
-    )
+    expect(
+      await screen.findByText('Could not load professors from Supabase (HTTP 401)'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('The professor directory is unavailable.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'View Professor Rivera' })).not.toBeInTheDocument()
+  })
+
+  it('shows only professors whose college code matches the selected college', async () => {
+    renderDirectory()
+
+    expect(await screen.findByTitle('College of Science')).toBeInTheDocument()
+    expect(screen.getByTitle('College of Engineering')).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'College of Science (CS)' })).toHaveValue('CS')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'College' }), {
+      target: { value: 'CS' },
+    })
+
+    expect(screen.getByTitle('College of Science')).toBeInTheDocument()
+    expect(screen.queryByTitle('College of Engineering')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Department' })).toHaveValue('')
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Department' }), {
+      target: { value: '10' },
+    })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search professors' }), {
+      target: { value: 'RIVERA@EXAMPLE.INVALID' },
+    })
+    expect(screen.getByTitle('College of Science')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'College' }), {
+      target: { value: 'CE' },
+    })
+    expect(screen.queryByTitle('College of Science')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('College of Engineering')).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Department' })).toHaveValue('')
   })
 })

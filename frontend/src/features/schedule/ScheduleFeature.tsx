@@ -1,7 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Trash2 } from 'lucide-react'
 
+import { useToast } from '../../components/toastContext'
 import { useLocalStorageState } from '../../hooks/useLocalStorageState'
+import { toTitleCase } from '../../lib/name'
+import { undoItem } from '../../lib/scheduleActions'
 import type { WeeklyClass } from '../../types/planner'
+import { HistoryPanel } from './HistoryPanel'
+import { logHistory } from './scheduleHistory'
 
 const weeklyClassStorageKey = 'proflink.weekly-classes.v1'
 const dayLabels = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -53,17 +59,17 @@ function RemoveScheduleDialog({
   })
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="remove-class-title"
-        className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+        className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
       >
         <h2 id="remove-class-title" className="text-xl font-semibold text-slate-900">
           Remove this class?
         </h2>
-        <p className="mt-2 text-sm text-slate-700">{classEntry.professorName}</p>
+        <p className="mt-2 text-sm text-slate-700">{toTitleCase(classEntry.professorName)}</p>
         <p className="mt-1 text-xs text-stone-500">
           {formattedDate} · {classEntry.startTime}–{classEntry.endTime}
         </p>
@@ -75,21 +81,21 @@ function RemoveScheduleDialog({
           <button
             type="button"
             onClick={onRemoveThisWeek}
-            className="rounded-md border border-stone-300 px-4 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-stone-50"
+            className="app-secondary-button rounded-md px-4 py-2.5 text-left text-sm font-medium"
           >
             Remove for this week
           </button>
           <button
             type="button"
             onClick={onRemoveForYear}
-            className="rounded-md bg-pup-maroon px-4 py-2.5 text-left text-sm font-medium text-white hover:bg-[#690000]"
+            className="app-primary-button rounded-md px-4 py-2.5 text-left text-sm text-white"
           >
             Remove for the rest of the academic year
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="mt-1 rounded-md px-4 py-2 text-sm text-stone-600 hover:bg-stone-100"
+            className="app-secondary-button mt-1 rounded-md px-4 py-2 text-sm"
           >
             Cancel
           </button>
@@ -101,12 +107,11 @@ function RemoveScheduleDialog({
 
 type UndoRemoval = {
   classEntry: WeeklyClass
-  originalIndex: number
-  removedDate: string | null
-  message: string
+  removedDate: string
 }
 
 export default function ScheduleFeature() {
+  const { notify } = useToast()
   const [classes, setClasses, storageError] = useLocalStorageState<WeeklyClass[]>(
     weeklyClassStorageKey,
     [],
@@ -116,7 +121,10 @@ export default function ScheduleFeature() {
     classEntry: WeeklyClass
     date: string
   } | null>(null)
-  const [undoRemoval, setUndoRemoval] = useState<UndoRemoval | null>(null)
+
+  useEffect(() => {
+    if (storageError) notify({ message: storageError })
+  }, [notify, storageError])
 
   const weekDates = dayLabels.map((_, index) => {
     const date = new Date(weekStart)
@@ -158,68 +166,63 @@ export default function ScheduleFeature() {
   function removeForThisWeek() {
     if (!removeTarget) return
     const { classEntry, date } = removeTarget
-    const originalIndex = classes.findIndex(entry => entry.id === classEntry.id)
     const updatedClasses = classes.map(entry =>
       entry.id === classEntry.id
         ? { ...entry, skippedDates: [...(entry.skippedDates ?? []), date] }
         : entry,
     )
     if (setClasses(updatedClasses)) {
-      setUndoRemoval({
+      const undo = {
         classEntry,
-        originalIndex,
         removedDate: date,
-        message: `${classEntry.professorName} was removed for this week only.`,
-      })
+      }
       setRemoveTarget(null)
+      const classLabel = `${toTitleCase(classEntry.professorName)}${classEntry.subjectCode ? ` (${classEntry.subjectCode})` : ''}`
+      notify({
+        message: `${classLabel} was removed for this week only.`,
+        actionLabel: 'Undo',
+        onAction: () => undoRemovalChange(undo),
+      })
     }
   }
 
   function removeForAcademicYear() {
     if (!removeTarget) return
-    const originalIndex = classes.findIndex(entry => entry.id === removeTarget.classEntry.id)
-    const updatedClasses = classes.filter(entry => entry.id !== removeTarget.classEntry.id)
+    const { classEntry } = removeTarget
+    const updatedClasses = classes.filter(entry => entry.id !== classEntry.id)
     if (setClasses(updatedClasses)) {
-      setUndoRemoval({
-        classEntry: removeTarget.classEntry,
-        originalIndex,
-        removedDate: null,
-        message: `${removeTarget.classEntry.professorName} was removed from your recurring schedule.`,
-      })
       setRemoveTarget(null)
+      const item = logHistory({
+        type: 'removed',
+        professorName: toTitleCase(classEntry.professorName),
+        classCode: classEntry.subjectCode ?? null,
+        entries: [classEntry],
+      })
+      const classLabel = `${toTitleCase(classEntry.professorName)}${classEntry.subjectCode ? ` (${classEntry.subjectCode})` : ''}`
+      notify({
+        message: `${classLabel} was removed from your recurring schedule.`,
+        actionLabel: 'Undo',
+        onAction: () => undoItem(item),
+      })
     }
   }
 
-  function undoRemovalChange() {
-    if (!undoRemoval) return
-
-    if (undoRemoval.removedDate) {
-      const restoredClasses = classes.map(entry =>
-        entry.id === undoRemoval.classEntry.id
-          ? {
-              ...entry,
-              skippedDates: (entry.skippedDates ?? []).filter(
-                date => date !== undoRemoval.removedDate,
-              ),
-            }
-          : entry,
-      )
-      if (setClasses(restoredClasses)) setUndoRemoval(null)
-      return
-    }
-
-    if (classes.some(entry => entry.id === undoRemoval.classEntry.id)) {
-      setUndoRemoval(null)
-      return
-    }
-
-    const restoredClasses = [...classes]
-    restoredClasses.splice(
-      Math.min(undoRemoval.originalIndex, restoredClasses.length),
-      0,
-      undoRemoval.classEntry,
+  function undoRemovalChange(undoRemoval: UndoRemoval) {
+    const restoredClasses = classes.map(entry =>
+      entry.id === undoRemoval.classEntry.id
+        ? {
+            ...entry,
+            skippedDates: (entry.skippedDates ?? []).filter(
+              date => date !== undoRemoval.removedDate,
+            ),
+          }
+        : entry,
     )
-    if (setClasses(restoredClasses)) setUndoRemoval(null)
+    if (setClasses(restoredClasses)) {
+      const { classEntry } = undoRemoval
+      const classLabel = `${toTitleCase(classEntry.professorName)}${classEntry.subjectCode ? ` (${classEntry.subjectCode})` : ''}`
+      notify({ message: `Undone: ${classLabel}.` })
+    }
   }
 
   return (
@@ -228,27 +231,6 @@ export default function ScheduleFeature() {
         Personal browser-saved schedule. Added classes appear in their weekday and timeframe; this
         is not an official published class timetable.
       </p>
-
-      {storageError ? (
-        <p role="alert" className="text-sm text-red-700">
-          {storageError}
-        </p>
-      ) : null}
-      {undoRemoval ? (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-900"
-        >
-          <span>{undoRemoval.message}</span>
-          <button
-            type="button"
-            onClick={undoRemovalChange}
-            className="rounded px-2 py-1 font-semibold text-green-900 underline hover:bg-green-100"
-          >
-            Undo
-          </button>
-        </div>
-      ) : null}
 
       <div className="overflow-x-auto rounded-xl border border-stone-200/80 bg-white shadow-panel">
         <div className="min-w-[960px]">
@@ -265,6 +247,7 @@ export default function ScheduleFeature() {
               <p className="text-[11px] text-stone-500">{weekLabel}</p>
             </div>
             <div className="flex gap-2">
+              <HistoryPanel />
               <button
                 type="button"
                 onClick={() => setWeekStart(getMonday(new Date()))}
@@ -342,29 +325,57 @@ export default function ScheduleFeature() {
                     const end = timeToMinutes(entry.endTime)
                     const top = Math.max(0, (start - startOfDay) * minuteHeight)
                     const height = Math.max(34, (end - start) * minuteHeight)
+                    const subjectLabel = [entry.subjectCode, entry.subjectDescription]
+                      .filter(Boolean)
+                      .join(' — ')
+                    const modalityLabel = entry.modality === 'online' ? 'Online' : 'Face to face'
+                    const modalityStyles =
+                      entry.modality === 'online'
+                        ? {
+                            card: 'border-blue-200 bg-blue-50',
+                            text: 'text-blue-800',
+                          }
+                        : {
+                            card: 'border-green-200 bg-green-50',
+                            text: 'text-green-800',
+                          }
+                    const detailLabel = subjectLabel || toTitleCase(entry.professorName)
+                    const additionalDetails = subjectLabel
+                      ? `${toTitleCase(entry.professorName)} · ${modalityLabel}`
+                      : modalityLabel
 
                     return (
                       <article
                         key={entry.id}
-                        aria-label={`${entry.professorName}, ${entry.startTime} to ${entry.endTime}`}
-                        className="group absolute left-1 right-1 z-10 overflow-hidden rounded-md border border-pup-maroon/20 bg-[#f8e9eb] p-1 text-[9px] leading-tight text-slate-800 shadow-sm sm:text-[10px]"
+                        aria-label={`${subjectLabel ? `${subjectLabel}, ` : ''}${toTitleCase(entry.professorName)}, ${entry.startTime} to ${entry.endTime}, ${modalityLabel}`}
+                        className={`absolute left-1 right-1 z-10 overflow-hidden rounded-md border p-1 text-[9px] leading-tight text-slate-800 shadow-sm sm:text-[10px] ${modalityStyles.card}`}
                         style={{ top, height }}
                       >
-                        <p className="truncate font-semibold text-pup-maroon">
+                        <p className={`truncate pr-7 font-semibold ${modalityStyles.text}`}>
                           {entry.startTime}–{entry.endTime}
-                        </p>
-                        <p className="truncate font-medium">{entry.professorName}</p>
-                        <p className="truncate text-stone-600">
-                          {entry.modality === 'online' ? 'Online' : 'Face to face'}
                         </p>
                         <button
                           type="button"
-                          aria-label={`Remove ${entry.professorName} on ${day}`}
+                          aria-label={`Remove ${toTitleCase(entry.professorName)} on ${day}`}
+                          title={`Remove ${toTitleCase(entry.professorName)} on ${day}`}
                           onClick={() => setRemoveTarget({ classEntry: entry, date: dateKey })}
-                          className="mt-0.5 text-[9px] font-medium text-pup-maroon underline sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                          className="absolute right-0.5 top-0.5 z-10 grid h-6 w-6 place-items-center rounded text-pup-maroon hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pup-maroon"
                         >
-                          Remove
+                          <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                         </button>
+                        <p
+                          className="block w-full min-w-0 truncate pr-1 font-medium"
+                          title={`${detailLabel} · ${modalityLabel}`}
+                        >
+                          {subjectLabel || toTitleCase(entry.professorName)}
+                        </p>
+                        {height >= 48 ? (
+                          <p
+                            className={`block w-full min-w-0 truncate pr-1 ${modalityStyles.text}`}
+                          >
+                            {additionalDetails}
+                          </p>
+                        ) : null}
                       </article>
                     )
                   })}

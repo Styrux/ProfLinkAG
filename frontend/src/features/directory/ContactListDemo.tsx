@@ -28,7 +28,7 @@ export default function ContactListDemo() {
         </p>
       </div>
 
-      <article className="flex max-w-xl items-start gap-4 rounded-lg border border-stone-200/80 bg-gradient-to-br from-[#f8f8f1] via-[#f2f2e8] to-[#ececdf] p-4 shadow-panel">
+      <article className="flex max-w-xl items-start gap-4 rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
         <span
           aria-hidden="true"
           className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-[3px] border-stone-900 text-stone-900"

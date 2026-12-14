@@ -12,8 +12,8 @@ export function ProtectedRoute({ role }: { role?: UserRole }) {
         Checking your session...
       </p>
     )
-  if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (role && user?.role !== role) return <Navigate to="/" replace />
+  if (!isAuthenticated) return <Navigate to="/" replace state={{ openLogin: true }} />
+  if (role && user?.role !== role) return <Navigate to="/directory" replace />
 
   return <Outlet />
 }
