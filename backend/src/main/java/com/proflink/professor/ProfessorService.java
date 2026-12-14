@@ -51,14 +51,17 @@ public class ProfessorService {
     }
 
     public void deleteProfessor(
-            String authorization, String departmentCode, String givenNames, String lastName) {
+            String authorization,
+            String departmentCode,
+            String givenNames,
+            String lastName) {
         supabase.delete(
                 "/rest/v1/professors",
                 authorization,
                 Map.of(
-                        "department_code", "eq." + departmentCode,
-                        "given_names", "eq." + givenNames,
-                        "last_name", "eq." + lastName));
+                        "department_code", "eq." + departmentCode.trim(),
+                        "given_names", "eq." + givenNames.trim(),
+                        "last_name", "eq." + lastName.trim()));
     }
 
     private static ProfessorResponse toResponse(JsonNode row) {
@@ -70,6 +73,8 @@ public class ProfessorService {
         return new ProfessorResponse(
                 professorId,
                 (givenNames + " " + lastName).trim(),
+                givenNames,
+                lastName,
                 departmentCode,
                 text(row, "department_name"),
                 number(row, "college_department_id"),

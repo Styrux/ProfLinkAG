@@ -53,19 +53,6 @@ public class SupabaseRestRepository {
         }
     }
 
-    public void delete(String path, String authorization, Map<String, String> queryParameters) {
-        try {
-            restClient.delete()
-                    .uri(uriBuilder -> buildUri(uriBuilder, path, queryParameters))
-                    .headers(requestHeaders -> setHeaders(
-                            requestHeaders, authorization, Map.of("Prefer", "return=minimal")))
-                    .retrieve()
-                    .toBodilessEntity();
-        } catch (RestClientResponseException exception) {
-            throw toSupabaseException(exception);
-        }
-    }
-
     public void patch(String path, String authorization, Map<String, String> queryParameters, Object body) {
         try {
             restClient.patch()
@@ -73,6 +60,19 @@ public class SupabaseRestRepository {
                     .headers(requestHeaders -> setHeaders(
                             requestHeaders, authorization, Map.of("Prefer", "return=minimal")))
                     .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException exception) {
+            throw toSupabaseException(exception);
+        }
+    }
+
+    public void delete(String path, String authorization, Map<String, String> queryParameters) {
+        try {
+            restClient.delete()
+                    .uri(uriBuilder -> buildUri(uriBuilder, path, queryParameters))
+                    .headers(requestHeaders -> setHeaders(
+                            requestHeaders, authorization, Map.of("Prefer", "return=minimal")))
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException exception) {

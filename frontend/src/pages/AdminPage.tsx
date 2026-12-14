@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import { Button, Card, Input } from '../components'
+import { Button, Input } from '../components'
 import { useToast } from '../components/toastContext'
+import { AdminPanel } from './AdminPanel'
 import {
   createProfessor,
   deleteProfessor,
@@ -124,154 +125,142 @@ export function AdminPage() {
     insertProfessor.mutate(form)
   }
 
+  const addForm = (
+    <>
+      <p className="mb-5 text-sm text-slate-600">
+        Email, Facebook, and LinkedIn are stored with consent disabled. A phone number is shared
+        when provided.
+      </p>
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
+        <Input
+          label="Given names"
+          required
+          value={form.given_names}
+          onChange={event => updateField('given_names', event.target.value)}
+        />
+        <Input
+          label="Last name"
+          required
+          value={form.last_name}
+          onChange={event => updateField('last_name', event.target.value)}
+        />
+        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+          College
+          <select
+            aria-label="College"
+            required
+            value={form.college_code}
+            onChange={event => {
+              const collegeCode = event.target.value
+              setForm(current => ({
+                ...current,
+                college_code: collegeCode,
+                college_department_id: '',
+              }))
+            }}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20"
+          >
+            <option value="">Select a college</option>
+            {colleges.map(college => (
+              <option key={college.code} value={college.code}>
+                {college.name} ({college.code})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+          Department
+          <select
+            aria-label="Department"
+            required
+            disabled={!form.college_code}
+            value={form.college_department_id}
+            onChange={event => updateField('college_department_id', event.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20 disabled:bg-slate-100"
+          >
+            <option value="">Select a department</option>
+            {filteredDepartments.map(department => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Input
+          label="Email"
+          type="email"
+          value={form.email}
+          onChange={event => updateField('email', event.target.value)}
+        />
+        <Input
+          label="Facebook"
+          value={form.facebook}
+          onChange={event => updateField('facebook', event.target.value)}
+        />
+        <Input
+          label="LinkedIn"
+          value={form.linkedin}
+          onChange={event => updateField('linkedin', event.target.value)}
+        />
+        <Input
+          label="Phone"
+          type="tel"
+          value={form.phone}
+          onChange={event => updateField('phone', event.target.value)}
+        />
+        <div className="sm:col-span-2">
+          <Button
+            type="submit"
+            className="app-primary-button"
+            disabled={insertProfessor.isPending || departments.length === 0 || colleges.length === 0}
+          >
+            {insertProfessor.isPending ? 'Adding...' : 'Add professor'}
+          </Button>
+        </div>
+      </form>
+    </>
+  )
+
+  const removeForm = (
+    <>
+      <p className="mb-5 text-sm text-slate-600">
+        Removing a professor permanently deletes their record and contact details.
+      </p>
+      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        Professor
+        <select
+          aria-label="Professor to remove"
+          value={selectedProfessorId}
+          onChange={event => setSelectedProfessorId(event.target.value)}
+          disabled={professorsLoading || professors.length === 0}
+          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20 disabled:bg-slate-100"
+        >
+          <option value="">
+            {professorsLoading ? 'Loading professors...' : 'Select a professor'}
+          </option>
+          {professors.map(professor => (
+            <option key={professor.id} value={professor.id}>
+              {professor.name} ({professor.collegeCode})
+              {professor.departmentName ? ` — ${professor.departmentName}` : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <Button
+        type="button"
+        className="app-primary-button mt-5"
+        disabled={!selectedProfessor || removeProfessor.isPending}
+        onClick={() => selectedProfessor && setRemovalTarget(selectedProfessor)}
+      >
+        Remove professor
+      </Button>
+    </>
+  )
+
   return (
     <>
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <Card className="app-glass-panel space-y-5">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-pup-maroon">
-              Administration
-            </p>
-            <h1 className="mt-2 text-3xl font-bold text-slate-900">Add a professor</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              Email, Facebook, and LinkedIn are stored with consent disabled. A phone number is
-              shared when provided.
-            </p>
-          </div>
-
-          <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
-            <Input
-              label="Given names"
-              required
-              value={form.given_names}
-              onChange={event => updateField('given_names', event.target.value)}
-            />
-            <Input
-              label="Last name"
-              required
-              value={form.last_name}
-              onChange={event => updateField('last_name', event.target.value)}
-            />
-            <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
-              College
-              <select
-                aria-label="College"
-                required
-                value={form.college_code}
-                onChange={event => {
-                  const collegeCode = event.target.value
-                  setForm(current => ({
-                    ...current,
-                    college_code: collegeCode,
-                    college_department_id: '',
-                  }))
-                }}
-                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20"
-              >
-                <option value="">Select a college</option>
-                {colleges.map(college => (
-                  <option key={college.code} value={college.code}>
-                    {college.name} ({college.code})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
-              Department
-              <select
-                aria-label="Department"
-                required
-                disabled={!form.college_code}
-                value={form.college_department_id}
-                onChange={event => updateField('college_department_id', event.target.value)}
-                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20 disabled:bg-slate-100"
-              >
-                <option value="">Select a department</option>
-                {filteredDepartments.map(department => (
-                  <option key={department.id} value={department.id}>
-                    {department.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Input
-              label="Email"
-              type="email"
-              value={form.email}
-              onChange={event => updateField('email', event.target.value)}
-            />
-            <Input
-              label="Facebook"
-              value={form.facebook}
-              onChange={event => updateField('facebook', event.target.value)}
-            />
-            <Input
-              label="LinkedIn"
-              value={form.linkedin}
-              onChange={event => updateField('linkedin', event.target.value)}
-            />
-            <Input
-              label="Phone"
-              type="tel"
-              value={form.phone}
-              onChange={event => updateField('phone', event.target.value)}
-            />
-            <div className="sm:col-span-2">
-              <Button
-                type="submit"
-                className="app-primary-button"
-                disabled={
-                  insertProfessor.isPending || departments.length === 0 || colleges.length === 0
-                }
-              >
-                {insertProfessor.isPending ? 'Adding...' : 'Add professor'}
-              </Button>
-            </div>
-          </form>
-        </Card>
-
-        <Card className="app-glass-panel space-y-5">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-pup-maroon">
-              Administration
-            </p>
-            <h2 className="mt-2 text-2xl font-bold text-slate-900">Remove a professor</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Removing a professor permanently deletes their record and contact details.
-            </p>
-          </div>
-
-          <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
-            Professor
-            <select
-              aria-label="Professor to remove"
-              value={selectedProfessorId}
-              onChange={event => setSelectedProfessorId(event.target.value)}
-              disabled={professorsLoading || professors.length === 0}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20 disabled:bg-slate-100"
-            >
-              <option value="">
-                {professorsLoading ? 'Loading professors...' : 'Select a professor'}
-              </option>
-              {professors.map(professor => (
-                <option key={professor.id} value={professor.id}>
-                  {professor.name} ({professor.collegeCode})
-                  {professor.departmentName ? ` — ${professor.departmentName}` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <Button
-            type="button"
-            className="app-primary-button"
-            disabled={!selectedProfessor || removeProfessor.isPending}
-            onClick={() => selectedProfessor && setRemovalTarget(selectedProfessor)}
-          >
-            Remove professor
-          </Button>
-        </Card>
-      </div>
+      <AdminPanel addForm={addForm} removeForm={removeForm} />
 
       {removalTarget ? (
         <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">

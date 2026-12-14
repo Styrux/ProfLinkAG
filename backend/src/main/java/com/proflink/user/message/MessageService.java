@@ -64,11 +64,15 @@ public class MessageService {
     }
 
     private static boolean canStartConversation(AuthenticatedUser user) {
-        return "admin".equals(user.role()) && "ITECH".equals(user.department());
+        return "user".equals(user.role())
+                || ("admin".equals(user.role()) && "ITECH".equals(user.department()));
     }
 
     public List<ProfileResponse> getRecipients(String authorization) {
-        AuthenticatedUser user = identityService.requireItechAdmin(authorization);
+        AuthenticatedUser user = identityService.requireUser(authorization);
+        if (!canStartConversation(user)) {
+            throw new ForbiddenException("You do not have permission to start new conversations.");
+        }
         JsonNode rows = supabase.get(
                 "/rest/v1/profiles",
                 authorization,

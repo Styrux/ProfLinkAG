@@ -43,7 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         style={{
           position: 'fixed',
           right: 16,
-          bottom: 16,
+          bottom: 'var(--toast-bottom, 16px)',
           zIndex: 1000,
           display: 'flex',
           flexDirection: 'column',

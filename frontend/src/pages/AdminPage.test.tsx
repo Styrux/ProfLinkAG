@@ -41,6 +41,7 @@ describe('AdminPage', () => {
       </QueryClientProvider>,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: /Create a new professor record/ }))
     const college = await screen.findByRole('combobox', { name: 'College' })
     await screen.findByRole('option', { name: 'College of Science (CS)' })
     const department = screen.getByRole('combobox', { name: 'Department' })
@@ -86,6 +87,7 @@ describe('AdminPage', () => {
       </QueryClientProvider>,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: /Permanently delete a professor/ }))
     await screen.findByRole('option', {
       name: 'Ada Lovelace (CS) — Computer Science',
     })
@@ -104,5 +106,32 @@ describe('AdminPage', () => {
         screen.queryByRole('option', { name: 'Ada Lovelace (CS) — Computer Science' }),
       ).not.toBeInTheDocument(),
     )
+  })
+
+  it('keeps form values when switching panels and closes with Escape', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AdminPage />
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    expect(screen.queryByRole('textbox', { name: 'Given names' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Create a new professor record/ }))
+    const givenNames = await screen.findByRole('textbox', { name: 'Given names' })
+    fireEvent.change(givenNames, { target: { value: 'Ada' } })
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('88px')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Remove a professor' }))
+    expect(screen.getByRole('combobox', { name: 'Professor to remove' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Add a professor' }))
+    expect(screen.getByRole('textbox', { name: 'Given names' })).toHaveValue('Ada')
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Given names' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Create a new professor record/ })).toBeInTheDocument()
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('16px')
   })
 })

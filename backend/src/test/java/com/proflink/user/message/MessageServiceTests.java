@@ -46,6 +46,8 @@ class MessageServiceTests {
 
     @Test
     void rejectsStartingConversationForNonItechUsers() {
+        when(identityService.requireUser(AUTHORIZATION))
+                .thenReturn(new AuthenticatedUser(SENDER_ID.toString(), "guest", ""));
         when(supabase.get(eq("/rest/v1/messages"), eq(AUTHORIZATION), anyMap()))
                 .thenReturn(new ObjectMapper().createArrayNode());
 
@@ -59,10 +61,6 @@ class MessageServiceTests {
 
     @Test
     void insertsOnlyRecipientAndBodyWhenReplying() {
-        when(supabase.get(eq("/rest/v1/messages"), eq(AUTHORIZATION), anyMap()))
-                .thenReturn(new ObjectMapper().createArrayNode()
-                        .add(new ObjectMapper().createObjectNode().put("id", "existing")));
-
         messageService.sendMessage(AUTHORIZATION, new MessageRequest(RECIPIENT_ID, " Hello "));
 
         verify(supabase).post(

@@ -52,6 +52,8 @@ class ProfessorServiceTests {
         List<ProfessorResponse> results = professorService.getProfessors("Bearer token");
 
         assertThat(results).singleElement().satisfies(professor -> {
+            assertThat(professor.givenNames()).isEqualTo("Alex");
+            assertThat(professor.lastName()).isEqualTo("Santos");
             assertThat(professor.email()).isNull();
             assertThat(professor.facebook()).isEqualTo("https://facebook.example/alex");
             assertThat(professor.linkedin()).isNull();

@@ -37,6 +37,7 @@ The app will start on `http://localhost:8080`.
 |---|---|---|
 | `GET` | `/api/v1/professors` | Read the professor directory; contact values are returned only when their per-field consent flag is true. |
 | `POST` | `/api/v1/professors` | Add a professor as an authenticated administrator; email, Facebook, and LinkedIn consent default to false. |
+| `DELETE` | `/api/v1/professors?departmentCode=<code>&givenNames=<name>&lastName=<name>` | Permanently remove a professor as an authenticated administrator. |
 | `GET` | `/api/v1/colleges` | List colleges. |
 | `GET` | `/api/v1/departments` | List college departments. |
 | `POST` | `/api/v1/access-requests` | Submit a public access request. |
