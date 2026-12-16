@@ -48,8 +48,10 @@ The app will start on `http://localhost:8080`.
 | `PATCH` | `/api/v1/messages/read?senderId=<uuid>` | Mark unread messages from one conversation as read. |
 | `GET` | `/api/v1/offices/department-admins` | Read department-admin profiles through the `get_department_admins` RPC. |
 
-The schedule builder and personal calendar currently persist in browser local storage, and login is
-handled directly by Supabase Auth; they do not have backend data endpoints. The frontend also uses
+The schedule builder and personal calendar entries persist in browser local storage. Calendar
+events created by an administrator are stored in `public.calendar_events` and are visible to all
+users; apply `V4__create_shared_calendar_events.sql` to configure the table, RLS policies, and
+Realtime publication. Login is handled directly by Supabase Auth, and the frontend also uses
 Supabase Realtime directly for live message updates.
 
 For message inserts that omit `sender_id`, configure the `messages.sender_id` column to populate

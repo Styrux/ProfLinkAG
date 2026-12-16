@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { useToast } from '../../components/toastContext'
+import { useAuth } from '../../hooks/useAuth'
 import { useLocalStorageState } from '../../hooks/useLocalStorageState'
 import type { ClassModality, PlannerEvent, WeeklyClass } from '../../types/planner'
+import {
+  createSharedCalendarEvent,
+  deleteSharedCalendarEvent,
+  fetchSharedCalendarEvents,
+  type SharedCalendarEvent,
+} from '../../api/calendar'
+import { getSupabaseClient } from '../../lib/supabase'
 
 const plannerEventStorageKey = 'proflink.calendar-events.v1'
 const weeklyClassStorageKey = 'proflink.weekly-classes.v1'
@@ -83,7 +91,8 @@ function AddCalendarItemDialog({
           Add to {formatSelectedDate(date)}
         </h2>
         <p className="mt-1 text-xs text-stone-500">
-          This entry is saved only in this browser; it is not an official university calendar feed.
+          Personal entries stay in this browser. Entries created by an administrator are shared
+          with everyone.
         </p>
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
@@ -186,6 +195,7 @@ function AddCalendarItemDialog({
 
 export default function CalendarFeature() {
   const { notify } = useToast()
+  const { user } = useAuth()
   const today = new Date()
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState(() => toDateKey(today))
@@ -197,6 +207,7 @@ export default function CalendarFeature() {
     plannerEventStorageKey,
     [],
   )
+  const [sharedEvents, setSharedEvents] = useState<SharedCalendarEvent[]>([])
   const [isDialogOpen, setIsDialogOpen] = useState(false)
 
   useEffect(() => {
@@ -204,7 +215,54 @@ export default function CalendarFeature() {
     if (storageError) notify({ message: storageError })
   }, [eventStorageError, notify, weeklyStorageError])
 
+  useEffect(() => {
+    let active = true
+    const loadSharedEvents = async () => {
+      try {
+        const nextEvents = await fetchSharedCalendarEvents()
+        if (active) setSharedEvents(nextEvents)
+      } catch (error) {
+        if (active) {
+          notify({
+            message: `Could not load shared calendar events: ${
+              error instanceof Error ? error.message : 'Unexpected error.'
+            }`,
+          })
+        }
+      }
+    }
+
+    void loadSharedEvents()
+
+    try {
+      const supabase = getSupabaseClient()
+      const channel = supabase
+        .channel('shared-calendar-events')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'calendar_events' },
+          () => void loadSharedEvents(),
+        )
+        .subscribe()
+
+      return () => {
+        active = false
+        void supabase.removeChannel(channel)
+      }
+    } catch (error) {
+      notify({
+        message: `Could not subscribe to shared calendar events: ${
+          error instanceof Error ? error.message : 'Unexpected error.'
+        }`,
+      })
+      return () => {
+        active = false
+      }
+    }
+  }, [notify])
+
   const todayKey = toDateKey(today)
+  const calendarEvents: Array<PlannerEvent & { isShared?: boolean }> = [...events, ...sharedEvents]
   const monthDays = useMemo(() => getMonthDays(month), [month])
   const selectedDateObject = useMemo(() => {
     const [year, monthNumber, day] = selectedDate.split('-').map(Number)
@@ -215,14 +273,46 @@ export default function CalendarFeature() {
       entry.dayOfWeek === selectedDateObject.getDay() &&
       !entry.skippedDates?.includes(selectedDate),
   )
-  const eventsForSelectedDate = events.filter(entry => entry.date === selectedDate)
+  const eventsForSelectedDate = calendarEvents.filter(entry => entry.date === selectedDate)
 
-  function saveEvent(item: PlannerEvent) {
+  async function saveEvent(item: PlannerEvent) {
+    if (user?.role === 'admin') {
+      try {
+        const sharedEvent = await createSharedCalendarEvent(item, user.id)
+        setSharedEvents(current => [...current, sharedEvent])
+        setIsDialogOpen(false)
+        notify({ message: 'Event shared with everyone.' })
+      } catch (error) {
+        notify({
+          message: `Could not save shared event: ${
+            error instanceof Error ? error.message : 'Unexpected error.'
+          }`,
+        })
+      }
+      return
+    }
+
     if (setEvents([...events, item])) setIsDialogOpen(false)
   }
 
-  function removeEvent(id: string) {
-    setEvents(events.filter(entry => entry.id !== id))
+  async function removeEvent(item: PlannerEvent & { isShared?: boolean }) {
+    if (item.isShared) {
+      if (user?.role !== 'admin') return
+      try {
+        await deleteSharedCalendarEvent(item.id)
+        setSharedEvents(current => current.filter(entry => entry.id !== item.id))
+        notify({ message: 'Shared event removed.' })
+      } catch (error) {
+        notify({
+          message: `Could not remove shared event: ${
+            error instanceof Error ? error.message : 'Unexpected error.'
+          }`,
+        })
+      }
+      return
+    }
+
+    setEvents(events.filter(entry => entry.id !== item.id))
   }
 
   function shiftMonth(amount: number) {
@@ -232,8 +322,8 @@ export default function CalendarFeature() {
   return (
     <div className="mx-auto w-full max-w-6xl">
       <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        Personal entries and university events added here are stored in this browser only. They are
-        not synced to or verified against a university database.
+        Personal entries are stored in this browser. Calendar events created by an administrator
+        are shared with all users.
       </p>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.8fr)]">
@@ -295,7 +385,7 @@ export default function CalendarFeature() {
                 entry =>
                   entry.dayOfWeek === date.getDay() && !entry.skippedDates?.includes(dateKey),
               )
-              const hasEvent = events.some(entry => entry.date === dateKey)
+              const hasEvent = calendarEvents.some(entry => entry.date === dateKey)
 
               return (
                 <button
@@ -397,14 +487,16 @@ export default function CalendarFeature() {
                       </p>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${entry.title}`}
-                    onClick={() => removeEvent(entry.id)}
-                    className="text-xs font-medium text-stone-500 hover:text-red-700"
-                  >
-                    Remove
-                  </button>
+                  {(!entry.isShared || user?.role === 'admin') && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${entry.title}`}
+                      onClick={() => void removeEvent(entry)}
+                      className="text-xs font-medium text-stone-500 hover:text-red-700"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               </article>
             ))}

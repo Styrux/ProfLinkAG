@@ -147,7 +147,7 @@ describe('DirectoryFeature', () => {
     renderDirectory()
 
     const loadingState = screen.getByRole('status', { name: 'Loading professors' })
-    expect(loadingState.querySelectorAll('[aria-hidden="true"]')).toHaveLength(6)
+    expect(loadingState.querySelectorAll('[aria-hidden="true"]')).toHaveLength(15)
     expect(screen.queryByText('Loading professors...')).not.toBeInTheDocument()
   })
 

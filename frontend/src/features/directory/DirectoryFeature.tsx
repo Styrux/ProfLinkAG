@@ -447,7 +447,7 @@ export default function DirectoryFeature() {
             aria-label="Loading professors"
             className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4"
           >
-            {Array.from({ length: 6 }, (_, index) => (
+            {Array.from({ length: 15 }, (_, index) => (
               <div
                 key={index}
                 aria-hidden="true"
