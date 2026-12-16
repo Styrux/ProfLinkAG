@@ -2,6 +2,7 @@ export type ClassModality = 'in-person' | 'online'
 
 export interface ProfessorProfile {
   id: string
+  databaseId: number | null
   name: string
   givenNames: string
   lastName: string

@@ -1,5 +1,4 @@
 import type { ProfessorProfile } from '../types/planner'
-import { api } from './axios'
 import { getSupabaseClient } from '../lib/supabase'
 
 const viewName = 'public_professors'
@@ -12,7 +11,7 @@ const contactFields = [
 ] as const
 
 const selectedColumns =
-  'department_code,department_name,college_department_id,college_department_name,last_name,given_names,email,email_consent,facebook,facebook_consent,linkedin,linkedin_consent,phone,phone_consent'
+  'id,department_code,department_name,college_department_id,college_department_name,last_name,given_names,email,email_consent,facebook,facebook_consent,linkedin,linkedin_consent,phone,phone_consent'
 const directoryColumns = selectedColumns
   .split(',')
   .filter(
@@ -43,7 +42,7 @@ export type CreateProfessorInput = {
   phone: string
 }
 
-export type DeleteProfessorInput = Pick<ProfessorProfile, 'givenNames' | 'lastName' | 'collegeCode'>
+export type DeleteProfessorInput = Pick<ProfessorProfile, 'databaseId' | 'email'>
 
 async function getAccessToken(action: string) {
   const { data, error } = await getSupabaseClient().auth.getSession()
@@ -91,24 +90,52 @@ export async function fetchColleges(): Promise<College[]> {
 }
 
 export async function createProfessor(professor: CreateProfessorInput): Promise<void> {
-  const accessToken = await getAccessToken('add a professor')
-
-  await api.post('/professors', professor, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
+  const { error } = await getSupabaseClient()
+    .from('professors')
+    .insert({
+      given_names: professor.givenNames,
+      last_name: professor.lastName,
+      department_code: professor.departmentCode,
+      college_department_id: professor.collegeDepartmentId,
+      email: professor.email.trim() || null,
+      facebook: professor.facebook.trim() || null,
+      linkedin: professor.linkedin.trim() || null,
+      phone: professor.phone.trim() || null,
+      email_consent: false,
+      facebook_consent: false,
+      linkedin_consent: false,
+      phone_consent: !!professor.phone.trim(),
+      consent_source: 'admin entry',
+      consent_recorded_at: new Date().toISOString(),
+    })
+  if (error) throw error
 }
 
 export async function deleteProfessor(professor: DeleteProfessorInput): Promise<void> {
-  const accessToken = await getAccessToken('remove a professor')
+  const client = getSupabaseClient()
+  let result
+  if (professor.email) {
+    result = await client.from('professors').delete().eq('email', professor.email)
+  } else {
+    if (professor.databaseId === null) {
+      throw new Error('Professor id is unavailable. Refresh the directory and try again.')
+    }
+    result = await client.from('professors').delete().eq('id', professor.databaseId)
+  }
 
-  await api.delete('/professors', {
-    params: {
-      departmentCode: professor.collegeCode,
-      givenNames: professor.givenNames,
-      lastName: professor.lastName,
-    },
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
+  if (result.error) throw result.error
+}
+
+export function professorErrorMessage(error: unknown): string {
+  if (isRecord(error) && typeof error.code === 'string') {
+    if (error.code === '42501') return "You don't have permission. Sign out and back in."
+    if (error.code === '23505') return 'A professor with this email already exists.'
+    if (error.code === '23503') return 'The selected college or department is invalid.'
+  }
+
+  if (error instanceof Error) return error.message
+  if (isRecord(error) && typeof error.message === 'string') return error.message
+  return 'An unexpected error occurred.'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -152,6 +179,7 @@ function parseProfessor(value: unknown, index: number): ProfessorProfile {
 
   const givenNames = requiredString(value, 'given_names', index)
   const lastName = requiredString(value, 'last_name', index)
+  const databaseId = optionalNumber(value, 'id', index)
   const collegeCode = requiredString(value, 'department_code', index)
   const collegeName = optionalString(value, 'department_name', index)
   const departmentId = optionalNumber(value, 'college_department_id', index)
@@ -159,6 +187,7 @@ function parseProfessor(value: unknown, index: number): ProfessorProfile {
 
   return {
     id: professorKey(collegeCode, lastName, givenNames),
+    databaseId,
     name: `${givenNames} ${lastName}`,
     givenNames,
     lastName,

@@ -9,11 +9,14 @@ const OPTIONS = {
   add: {
     title: 'Add a professor',
     blurb: 'Create a new professor record with department and contact details.',
+    description:
+      'Email, Facebook, and LinkedIn are stored with consent disabled. A phone number is shared when provided.',
     Icon: UserPlus,
   },
   remove: {
     title: 'Remove a professor',
     blurb: 'Permanently delete a professor and their contact details.',
+    description: 'Removing a professor permanently deletes their record and contact details.',
     Icon: UserMinus,
   },
 } as const
@@ -47,22 +50,23 @@ export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; remove
       {!mode ? (
         <div className="admin-choices">
           {(Object.keys(OPTIONS) as Mode[]).map(key => {
-            const { title, blurb, Icon } = OPTIONS[key]
+            const { title, blurb } = OPTIONS[key]
             return (
               <button
                 key={key}
                 type="button"
-                className="choice-card"
+                className="choice-card app-glass-panel"
                 onClick={() => setMode(key)}
               >
-                <span className="eyebrow">Administration</span>
-                <span className="choice-icon">
-                  <Icon size={22} />
+                <span className="text-sm font-semibold uppercase tracking-[0.2em] text-pup-maroon">
+                  Administration
                 </span>
-                <span className="choice-title">{title}</span>
-                <span className="choice-blurb">{blurb}</span>
-                <span className="choice-go">
-                  Open <ChevronRight size={16} />
+                <span className="mt-2 text-[28px] font-bold text-slate-900">{title}</span>
+                <span className="mt-2 text-sm text-slate-600">{blurb}</span>
+                <span className="choice-open-wrap">
+                  <span className="app-primary-button inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-white">
+                    Open <ChevronRight size={16} />
+                  </span>
                 </span>
               </button>
             )
@@ -74,7 +78,7 @@ export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; remove
         <section
           key={key}
           hidden={mode !== key}
-          className="admin-panel"
+          className={`admin-panel app-glass-panel space-y-5${key === 'remove' ? ' admin-panel--wide' : ''}`}
           aria-labelledby={`admin-${key}-title`}
         >
           <button
@@ -85,14 +89,20 @@ export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; remove
           >
             <X size={18} />
           </button>
-          <span className="eyebrow">Administration</span>
-          <h2
-            id={`admin-${key}-title`}
-            ref={mode === key ? headingRef : undefined}
-            tabIndex={-1}
-          >
-            {OPTIONS[key].title}
-          </h2>
+          <div>
+            <span className="text-sm font-semibold uppercase tracking-[0.2em] text-pup-maroon">
+              Administration
+            </span>
+            <h2
+              id={`admin-${key}-title`}
+              ref={mode === key ? headingRef : undefined}
+              tabIndex={-1}
+              className="mt-2 text-[28px] font-bold text-slate-900 outline-none"
+            >
+              {OPTIONS[key].title}
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">{OPTIONS[key].description}</p>
+          </div>
           {key === 'add' ? addForm : removeForm}
         </section>
       ))}

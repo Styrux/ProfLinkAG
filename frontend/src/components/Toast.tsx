@@ -5,7 +5,7 @@ import { ToastCtx, toastEvent, type ToastNotification } from './toastContext'
 
 type ToastItem = ToastNotification & { id: number }
 const DURATION = 5000
-const RED = '#C62828'
+const RED = '#800000'
 const YELLOW = '#FACC15'
 let nextId = 1
 
@@ -68,7 +68,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               background: RED,
               color: '#fff',
               fontSize: 14,
-              boxShadow: '0 8px 24px rgba(198,40,40,.35)',
+              boxShadow: '0 8px 24px rgba(128,0,0,.35)',
             }}
           >
             <span style={{ flex: 1 }}>{item.message}</span>

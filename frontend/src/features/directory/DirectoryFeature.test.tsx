@@ -18,6 +18,7 @@ vi.mock('../../lib/supabase', () => ({
 
 const professors = [
   {
+    id: 1,
     department_code: 'CS',
     department_name: 'College of Science',
     college_department_id: 10,
@@ -26,6 +27,7 @@ const professors = [
     given_names: 'Professor',
   },
   {
+    id: 2,
     department_code: 'CE',
     department_name: 'College of Engineering',
     college_department_id: 20,
@@ -217,7 +219,7 @@ describe('DirectoryFeature', () => {
     )
     expect(baseRequestUrl).toBeDefined()
     expect(baseRequestUrl.searchParams.get('select')).toBe(
-      'department_code,department_name,college_department_id,college_department_name,last_name,given_names',
+      'id,department_code,department_name,college_department_id,college_department_name,last_name,given_names',
     )
     const departmentRequest = requestUrls.find(url => url.pathname.endsWith('/college_departments'))
     expect(departmentRequest?.searchParams.get('select')).toBe('id,college_code,name')

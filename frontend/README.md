@@ -30,7 +30,7 @@ VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
 ```
 
-The `public_professors` view must provide `department_code`, `last_name`, and `given_names`, along
+The `public_professors` view must provide the professor table `id`, `department_code`, `last_name`, and `given_names`, along
 with `email`, `facebook`, `linkedin` and their boolean consent columns `email_consent`,
 `facebook_consent`, and `linkedin_consent`. Each contact is requested separately with its matching
 consent filter set to `true`, and the frontend also checks for an exact `true` before displaying it.

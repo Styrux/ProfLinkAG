@@ -4,14 +4,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input } from '../components'
 import { useToast } from '../components/toastContext'
 import { AdminPanel } from './AdminPanel'
+import { RemoveProfessor } from './RemoveProfessor'
 import {
   createProfessor,
   deleteProfessor,
   fetchDepartments,
   fetchColleges,
   fetchProfessors,
+  professorErrorMessage,
 } from '../api/professors'
-import type { ProfessorProfile } from '../types/planner'
 
 type ProfessorForm = {
   given_names: string
@@ -39,8 +40,6 @@ export function AdminPage() {
   const queryClient = useQueryClient()
   const { notify } = useToast()
   const [form, setForm] = useState(emptyProfessor)
-  const [selectedProfessorId, setSelectedProfessorId] = useState('')
-  const [removalTarget, setRemovalTarget] = useState<ProfessorProfile | null>(null)
   const { data: colleges = [], error: collegesError } = useQuery({
     queryKey: ['colleges'],
     queryFn: fetchColleges,
@@ -52,7 +51,6 @@ export function AdminPage() {
   const {
     data: professors = [],
     error: professorsError,
-    isPending: professorsLoading,
   } = useQuery({
     queryKey: ['professors'],
     queryFn: fetchProfessors,
@@ -93,29 +91,14 @@ export function AdminPage() {
           'Professor added. Phone is shared when provided; other contact details remain hidden until consent is recorded.',
       })
     },
+    onError: error => notify({ message: professorErrorMessage(error) }),
   })
   const removeProfessor = useMutation({
     mutationFn: deleteProfessor,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['professors'] })
-      setSelectedProfessorId('')
-      setRemovalTarget(null)
-      notify({ message: 'Professor removed.' })
     },
   })
-  useEffect(() => {
-    if (insertProfessor.error) {
-      notify({ message: `Could not add professor: ${insertProfessor.error.message}` })
-    }
-  }, [insertProfessor.error, notify])
-  useEffect(() => {
-    if (removeProfessor.error) {
-      notify({ message: `Could not remove professor: ${removeProfessor.error.message}` })
-    }
-  }, [removeProfessor.error, notify])
-
-  const selectedProfessor = professors.find(professor => professor.id === selectedProfessorId)
-
   function updateField(field: keyof ProfessorForm, value: string) {
     setForm(current => ({ ...current, [field]: value }))
   }
@@ -126,12 +109,7 @@ export function AdminPage() {
   }
 
   const addForm = (
-    <>
-      <p className="mb-5 text-sm text-slate-600">
-        Email, Facebook, and LinkedIn are stored with consent disabled. A phone number is shared
-        when provided.
-      </p>
-      <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
+    <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
         <Input
           label="Given names"
           required
@@ -217,87 +195,20 @@ export function AdminPage() {
             {insertProfessor.isPending ? 'Adding...' : 'Add professor'}
           </Button>
         </div>
-      </form>
-    </>
+    </form>
   )
 
   const removeForm = (
-    <>
-      <p className="mb-5 text-sm text-slate-600">
-        Removing a professor permanently deletes their record and contact details.
-      </p>
-      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
-        Professor
-        <select
-          aria-label="Professor to remove"
-          value={selectedProfessorId}
-          onChange={event => setSelectedProfessorId(event.target.value)}
-          disabled={professorsLoading || professors.length === 0}
-          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-pup-maroon focus:ring-2 focus:ring-pup-maroon/20 disabled:bg-slate-100"
-        >
-          <option value="">
-            {professorsLoading ? 'Loading professors...' : 'Select a professor'}
-          </option>
-          {professors.map(professor => (
-            <option key={professor.id} value={professor.id}>
-              {professor.name} ({professor.collegeCode})
-              {professor.departmentName ? ` — ${professor.departmentName}` : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <Button
-        type="button"
-        className="app-primary-button mt-5"
-        disabled={!selectedProfessor || removeProfessor.isPending}
-        onClick={() => selectedProfessor && setRemovalTarget(selectedProfessor)}
-      >
-        Remove professor
-      </Button>
-    </>
+    <RemoveProfessor
+      professors={professors}
+      onRemove={professor => removeProfessor.mutateAsync(professor)}
+    />
   )
 
   return (
     <>
       <AdminPanel addForm={addForm} removeForm={removeForm} />
 
-      {removalTarget ? (
-        <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="remove-professor-title"
-            className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
-          >
-            <h2 id="remove-professor-title" className="text-xl font-semibold text-slate-900">
-              Permanently remove professor?
-            </h2>
-            <p className="mt-2 text-sm text-slate-700">{removalTarget.name}</p>
-            <p className="mt-2 text-sm text-red-700">
-              This permanently deletes the professor record and cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <Button
-                type="button"
-                className="app-secondary-button"
-                disabled={removeProfessor.isPending}
-                onClick={() => setRemovalTarget(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                className="app-primary-button"
-                disabled={removeProfessor.isPending}
-                onClick={() => removeProfessor.mutate(removalTarget)}
-              >
-                {removeProfessor.isPending ? 'Removing...' : 'Confirm removal'}
-              </Button>
-            </div>
-          </section>
-        </div>
-      ) : null}
     </>
   )
 }
