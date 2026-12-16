@@ -1,0 +1,87 @@
+Table auth.users {
+  id uuid [pk]
+  raw_app_meta_data jsonb
+
+  Note: 'Managed by Supabase Auth.'
+}
+
+Table public.profiles {
+  id uuid [pk]
+  student_id text
+
+  Note: 'Maps to a Supabase Auth user.'
+}
+
+Table public.colleges {
+  code text [pk]
+  name text
+}
+
+Table public.college_departments {
+  id bigint [pk]
+  college_code text [ref: > public.colleges.code]
+  name text
+}
+
+Table public.professors {
+  id bigint [pk]
+  given_names text
+  last_name text
+  department_code text
+  college_department_id bigint [ref: > public.college_departments.id]
+  email text
+  email_consent boolean
+  facebook text
+  facebook_consent boolean
+  linkedin text
+  linkedin_consent boolean
+  phone text
+  phone_consent boolean
+  consent_source text
+  consent_recorded_at timestamptz
+
+  Note: 'Each contact value is client-visible only when its matching consent flag is true.'
+}
+
+Table public.access_requests {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name text [not null]
+  program text [not null]
+  section text [not null]
+  email text [not null]
+  status text [not null, default: 'pending']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table public.messages {
+  id bigint [pk]
+  sender_id uuid [ref: > auth.users.id]
+  recipient_id uuid [ref: > auth.users.id]
+  body text [not null]
+  created_at timestamptz [not null]
+  read_at timestamptz
+
+  Note: 'Protected by Supabase Row Level Security.'
+}
+
+Table public.public_professors {
+  id bigint [pk]
+  department_code text
+  department_name text
+  college_department_id bigint [ref: > public.college_departments.id]
+  college_department_name text
+  last_name text
+  given_names text
+  email text
+  email_consent boolean
+  facebook text
+  facebook_consent boolean
+  linkedin text
+  linkedin_consent boolean
+  phone text
+  phone_consent boolean
+
+  Note: 'Read-oriented view over public.professors and academic lookup tables.'
+}
+
+Ref: public.profiles.id - auth.users.id

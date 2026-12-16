@@ -442,12 +442,29 @@ export default function DirectoryFeature() {
           Contact details appear only after per-field consent is available in the public directory.
         </p>
         {professorsLoading ? (
-          <p
+          <div
             role="status"
-            className="rounded-md border border-stone-200 p-8 text-center text-sm text-stone-600"
+            aria-label="Loading professors"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4"
           >
-            Loading professors...
-          </p>
+            {Array.from({ length: 6 }, (_, index) => (
+              <div
+                key={index}
+                aria-hidden="true"
+                className="flex min-h-44 animate-pulse items-start gap-4 rounded-lg border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.06)]"
+              >
+                <span className="h-14 w-14 shrink-0 rounded-full bg-slate-200" />
+                <span className="flex min-w-0 flex-1 flex-col gap-3 pt-1">
+                  <span className="h-4 w-3/5 rounded bg-slate-200" />
+                  <span className="h-5 w-2/5 rounded-full bg-slate-100" />
+                  <span className="mt-4 flex gap-2">
+                    <span className="h-8 w-8 rounded-full bg-slate-100" />
+                    <span className="h-8 w-8 rounded-full bg-slate-100" />
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
         ) : professorsError ? (
           <div className="rounded-md border border-red-200 bg-red-50 p-6 text-center">
             <p className="text-sm text-red-800">The professor directory is unavailable.</p>

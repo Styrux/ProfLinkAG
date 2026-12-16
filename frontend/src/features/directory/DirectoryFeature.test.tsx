@@ -142,6 +142,15 @@ describe('DirectoryFeature', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows professor card skeletons while the directory is loading', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    renderDirectory()
+
+    const loadingState = screen.getByRole('status', { name: 'Loading professors' })
+    expect(loadingState.querySelectorAll('[aria-hidden="true"]')).toHaveLength(6)
+    expect(screen.queryByText('Loading professors...')).not.toBeInTheDocument()
+  })
+
   it('loads professors and consented contact details and lets a student add a weekly reminder', async () => {
     renderDirectory()
 

@@ -1,0 +1,444 @@
+// DBML representation of code structure, not a database schema.
+// class_id and *_class_id fields are diagram-only identifiers and associations.
+
+Table backend_application {
+  class_id int [pk]
+
+  Note: 'com.proflink.ProfLinkBackendApplication — Spring Boot entry point; main(args).'
+}
+
+Table backend_professor_controller {
+  class_id int [pk]
+  professor_service_class_id int
+  identity_service_class_id int
+
+  Note: 'ProfessorController — GET/POST/DELETE /api/v1/professors; delegates requests and applies identity/admin checks.'
+}
+
+Table backend_professor_service {
+  class_id int [pk]
+  supabase_repository_class_id int
+
+  Note: 'ProfessorService — getProfessors, createProfessor, deleteProfessor; maps Supabase rows to responses and masks non-consented contacts.'
+}
+
+Table backend_create_professor_request {
+  class_id int [pk]
+  given_names text
+  last_name text
+  department_code text
+  college_department_id bigint
+  email text
+  facebook text
+  linkedin text
+  phone text
+
+  Note: 'CreateProfessorRequest Java record; validated input DTO.'
+}
+
+Table backend_professor_response {
+  class_id int [pk]
+  id text
+  name text
+  given_names text
+  last_name text
+  college_code text
+  college_name text
+  department_id bigint
+  department_name text
+  office text
+  email text
+  facebook text
+  linkedin text
+  phone text
+  phone_consent boolean
+
+  Note: 'ProfessorResponse Java record; API output DTO.'
+}
+
+Table backend_academic_controller {
+  class_id int [pk]
+  academic_service_class_id int
+  identity_service_class_id int
+
+  Note: 'AcademicController — GET /api/v1/colleges and /api/v1/departments.'
+}
+
+Table backend_academic_service {
+  class_id int [pk]
+  supabase_repository_class_id int
+
+  Note: 'AcademicService — getColleges and getDepartments.'
+}
+
+Table backend_college_response {
+  class_id int [pk]
+  code text
+  name text
+
+  Note: 'CollegeResponse Java record.'
+}
+
+Table backend_department_response {
+  class_id int [pk]
+  id bigint
+  college_code text
+  name text
+
+  Note: 'DepartmentResponse Java record.'
+}
+
+Table backend_access_request_controller {
+  class_id int [pk]
+  access_request_service_class_id int
+
+  Note: 'AccessRequestController — POST /api/v1/access-requests.'
+}
+
+Table backend_access_request_service {
+  class_id int [pk]
+  supabase_repository_class_id int
+
+  Note: 'AccessRequestService — submit; inserts an access request through Supabase.'
+}
+
+Table backend_access_request_submission {
+  class_id int [pk]
+  name text
+  program text
+  section text
+  email text
+
+  Note: 'AccessRequestSubmission Java record; validated request DTO.'
+}
+
+Table backend_message_controller {
+  class_id int [pk]
+  message_service_class_id int
+
+  Note: 'MessageController — list, send, recipients, unread count, and mark read endpoints.'
+}
+
+Table backend_message_service {
+  class_id int [pk]
+  supabase_repository_class_id int
+  identity_service_class_id int
+
+  Note: 'MessageService — reads, sends, and marks messages read; enforces conversation rules.'
+}
+
+Table backend_message_request {
+  class_id int [pk]
+  recipient_id uuid
+  body text
+
+  Note: 'MessageRequest Java record; validated input DTO.'
+}
+
+Table backend_message_response {
+  class_id int [pk]
+  id text
+  sender_id uuid
+  recipient_id uuid
+  body text
+  created_at timestamptz
+  read_at timestamptz
+
+  Note: 'MessageResponse Java record.'
+}
+
+Table backend_profile_response {
+  class_id int [pk]
+  id uuid
+  student_id text
+
+  Note: 'ProfileResponse Java record; messaging recipient DTO.'
+}
+
+Table backend_unread_count_response {
+  class_id int [pk]
+  count bigint
+
+  Note: 'UnreadCountResponse Java record.'
+}
+
+Table backend_office_controller {
+  class_id int [pk]
+  office_service_class_id int
+  identity_service_class_id int
+
+  Note: 'OfficeController — GET /api/v1/offices/department-admins.'
+}
+
+Table backend_office_service {
+  class_id int [pk]
+  supabase_repository_class_id int
+
+  Note: 'OfficeService — getDepartmentAdmins; invokes the Supabase RPC.'
+}
+
+Table backend_department_admin_response {
+  class_id int [pk]
+  id text
+  student_id text
+  department text
+
+  Note: 'DepartmentAdminResponse Java record.'
+}
+
+Table backend_identity_service {
+  class_id int [pk]
+  supabase_repository_class_id int
+
+  Note: 'SupabaseIdentityService — requireUser, requireAdmin, requireItechAdmin.'
+}
+
+Table backend_authenticated_user {
+  class_id int [pk]
+  id text
+  role text
+  department text
+
+  Note: 'AuthenticatedUser Java record returned by identity checks.'
+}
+
+Table backend_supabase_repository {
+  class_id int [pk]
+
+  Note: 'SupabaseRestRepository — get, getResponse, post, postForJson, patch, delete; wraps the Supabase REST client.'
+}
+
+Table backend_global_exception_handler {
+  class_id int [pk]
+
+  Note: 'GlobalExceptionHandler — translates application exceptions into API error responses.'
+}
+
+Table backend_error_response {
+  class_id int [pk]
+  timestamp timestamptz
+  status int
+  error text
+  message text
+  path text
+
+  Note: 'ErrorResponse Java record.'
+}
+
+Table frontend_app {
+  class_id int [pk]
+
+  Note: 'App React component; renders AppRoutes.'
+}
+
+Table frontend_app_routes {
+  class_id int [pk]
+  protected_route_class_id int
+  main_layout_class_id int
+  directory_page_class_id int
+  schedule_page_class_id int
+  calendar_page_class_id int
+  offices_page_class_id int
+  messages_page_class_id int
+  admin_page_class_id int
+
+  Note: 'AppRoutes React component; declares client routes and route protection.'
+}
+
+Table frontend_protected_route {
+  class_id int [pk]
+  auth_context_class_id int
+
+  Note: 'ProtectedRoute component; gates routes by authentication and optional role.'
+}
+
+Table frontend_main_layout {
+  class_id int [pk]
+
+  Note: 'MainLayout component; shared authenticated application shell.'
+}
+
+Table frontend_directory_page {
+  class_id int [pk]
+  directory_feature_class_id int
+
+  Note: 'DirectoryPage route component.'
+}
+
+Table frontend_schedule_page {
+  class_id int [pk]
+  schedule_feature_class_id int
+
+  Note: 'SchedulePage route component.'
+}
+
+Table frontend_calendar_page {
+  class_id int [pk]
+  calendar_feature_class_id int
+
+  Note: 'CalendarPage route component.'
+}
+
+Table frontend_offices_page {
+  class_id int [pk]
+  offices_feature_class_id int
+
+  Note: 'OfficesPage route component.'
+}
+
+Table frontend_messages_page {
+  class_id int [pk]
+  messages_feature_class_id int
+
+  Note: 'MessagesPage route component.'
+}
+
+Table frontend_admin_page {
+  class_id int [pk]
+
+  Note: 'AdminPage route component.'
+}
+
+Table frontend_auth_context {
+  class_id int [pk]
+
+  Note: 'AuthProvider and useAuth; owns Supabase session state and exposes sign-in/sign-out.'
+}
+
+Table frontend_directory_feature {
+  class_id int [pk]
+
+  Note: 'DirectoryFeature React component; loads and displays professor data and adds classes to the schedule.'
+}
+
+Table frontend_schedule_feature {
+  class_id int [pk]
+
+  Note: 'ScheduleFeature React component; manages the local weekly schedule and schedule history.'
+}
+
+Table frontend_calendar_feature {
+  class_id int [pk]
+
+  Note: 'CalendarFeature React component; manages calendar events in browser storage.'
+}
+
+Table frontend_messages_feature {
+  class_id int [pk]
+  app_user_class_id int
+
+  Note: 'MessagesFeature React component; directly uses Supabase messages, profiles, and Realtime.'
+}
+
+Table frontend_offices_feature {
+  class_id int [pk]
+  app_user_class_id int
+
+  Note: 'OfficesFeature React component; displays department admins and related messages.'
+}
+
+Table frontend_app_user {
+  class_id int [pk]
+  id text
+  email text
+  role text
+
+  Note: 'AppUser TypeScript interface.'
+}
+
+Table frontend_professor_profile {
+  class_id int [pk]
+  id text
+  database_id bigint
+  name text
+  given_names text
+  last_name text
+  college_code text
+  department_id bigint
+  email text
+  facebook text
+  linkedin text
+  phone text
+
+  Note: 'ProfessorProfile TypeScript interface; directory model.'
+}
+
+Table frontend_weekly_class {
+  class_id int [pk]
+  id text
+  professor_id text
+  professor_name text
+  subject_code text
+  subject_description text
+  day_of_week int
+  start_time text
+  end_time text
+  modality text
+  skipped_dates text
+
+  Note: 'WeeklyClass TypeScript interface; recurring schedule item stored in browser localStorage.'
+}
+
+Table frontend_planner_event {
+  class_id int [pk]
+  id text
+  category text
+  date date
+  title text
+  start_time text
+  end_time text
+  modality text
+
+  Note: 'PlannerEvent TypeScript interface; calendar item stored in browser localStorage.'
+}
+
+Ref: backend_professor_controller.professor_service_class_id > backend_professor_service.class_id
+Ref: backend_professor_controller.identity_service_class_id > backend_identity_service.class_id
+Ref: backend_professor_service.supabase_repository_class_id > backend_supabase_repository.class_id
+Ref: backend_professor_service.class_id <> backend_create_professor_request.class_id
+Ref: backend_professor_service.class_id <> backend_professor_response.class_id
+Ref: backend_academic_controller.academic_service_class_id > backend_academic_service.class_id
+Ref: backend_academic_controller.identity_service_class_id > backend_identity_service.class_id
+Ref: backend_academic_service.supabase_repository_class_id > backend_supabase_repository.class_id
+Ref: backend_academic_service.class_id <> backend_college_response.class_id
+Ref: backend_academic_service.class_id <> backend_department_response.class_id
+Ref: backend_access_request_controller.access_request_service_class_id > backend_access_request_service.class_id
+Ref: backend_access_request_service.supabase_repository_class_id > backend_supabase_repository.class_id
+Ref: backend_access_request_service.class_id <> backend_access_request_submission.class_id
+Ref: backend_message_controller.message_service_class_id > backend_message_service.class_id
+Ref: backend_message_service.supabase_repository_class_id > backend_supabase_repository.class_id
+Ref: backend_message_service.identity_service_class_id > backend_identity_service.class_id
+Ref: backend_message_service.class_id <> backend_message_request.class_id
+Ref: backend_message_service.class_id <> backend_message_response.class_id
+Ref: backend_message_service.class_id <> backend_profile_response.class_id
+Ref: backend_message_service.class_id <> backend_unread_count_response.class_id
+Ref: backend_office_controller.office_service_class_id > backend_office_service.class_id
+Ref: backend_office_controller.identity_service_class_id > backend_identity_service.class_id
+Ref: backend_office_service.supabase_repository_class_id > backend_supabase_repository.class_id
+Ref: backend_office_service.class_id <> backend_department_admin_response.class_id
+Ref: backend_identity_service.supabase_repository_class_id > backend_supabase_repository.class_id
+Ref: backend_identity_service.class_id <> backend_authenticated_user.class_id
+Ref: backend_global_exception_handler.class_id <> backend_error_response.class_id
+
+Ref: frontend_app.class_id > frontend_app_routes.class_id
+Ref: frontend_app_routes.protected_route_class_id > frontend_protected_route.class_id
+Ref: frontend_app_routes.main_layout_class_id > frontend_main_layout.class_id
+Ref: frontend_app_routes.directory_page_class_id > frontend_directory_page.class_id
+Ref: frontend_app_routes.schedule_page_class_id > frontend_schedule_page.class_id
+Ref: frontend_app_routes.calendar_page_class_id > frontend_calendar_page.class_id
+Ref: frontend_app_routes.offices_page_class_id > frontend_offices_page.class_id
+Ref: frontend_app_routes.messages_page_class_id > frontend_messages_page.class_id
+Ref: frontend_app_routes.admin_page_class_id > frontend_admin_page.class_id
+Ref: frontend_protected_route.auth_context_class_id > frontend_auth_context.class_id
+Ref: frontend_directory_page.directory_feature_class_id > frontend_directory_feature.class_id
+Ref: frontend_schedule_page.schedule_feature_class_id > frontend_schedule_feature.class_id
+Ref: frontend_calendar_page.calendar_feature_class_id > frontend_calendar_feature.class_id
+Ref: frontend_offices_page.offices_feature_class_id > frontend_offices_feature.class_id
+Ref: frontend_messages_page.messages_feature_class_id > frontend_messages_feature.class_id
+Ref: frontend_messages_feature.app_user_class_id > frontend_app_user.class_id
+Ref: frontend_offices_feature.app_user_class_id > frontend_app_user.class_id
+Ref: frontend_directory_feature.class_id <> frontend_professor_profile.class_id
+Ref: frontend_directory_feature.class_id <> frontend_weekly_class.class_id
+Ref: frontend_schedule_feature.class_id <> frontend_weekly_class.class_id
+Ref: frontend_schedule_feature.class_id <> frontend_planner_event.class_id
+Ref: frontend_calendar_feature.class_id <> frontend_planner_event.class_id
