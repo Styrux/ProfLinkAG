@@ -1,11 +1,50 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { ToastProvider } from '../../components/Toast'
 import ScheduleFeature from './ScheduleFeature'
 
+const plannerMocks = vi.hoisted(() => ({
+  user: { id: 'student-account-id', role: 'user' as const } as
+    | { id: string; role: 'user' | 'admin' }
+    | null,
+  scheduleLoading: false,
+}))
+
+vi.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ user: plannerMocks.user }),
+}))
+
+vi.mock('../../hooks/useAccountPlannerData', async () => {
+  const { useRef, useState } = await import('react')
+  return {
+    useAccountPlannerData: (_dataType: string, storageKey: string) => {
+      const [data, setData] = useState(() => {
+        const raw = window.localStorage.getItem(storageKey)
+        return raw ? JSON.parse(raw) : []
+      })
+      const current = useRef(data)
+      current.current = data
+      return {
+        data,
+        loading: plannerMocks.scheduleLoading,
+        error: null,
+        setData: async (value: unknown) => {
+          const next = typeof value === 'function' ? value(current.current) : value
+          current.current = next as typeof data
+          setData(current.current)
+          window.localStorage.setItem(storageKey, JSON.stringify(next))
+          return true
+        },
+      }
+    },
+  }
+})
+
 describe('ScheduleFeature', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    plannerMocks.user = { id: 'student-account-id', role: 'user' }
+    plannerMocks.scheduleLoading = false
   })
 
   function renderSchedule() {
@@ -43,7 +82,17 @@ describe('ScheduleFeature', () => {
     )
   }
 
-  it('can undo skipping a class for this week only', () => {
+  it('shows a schedule-shaped skeleton while account data loads', () => {
+    plannerMocks.scheduleLoading = true
+    renderSchedule()
+
+    expect(
+      screen.getByRole('status', { name: 'Loading weekly class schedule' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Loading your saved schedule…')).not.toBeInTheDocument()
+  })
+
+  it('can undo skipping a class for this week only', async () => {
     saveWednesdayClass()
     renderSchedule()
 
@@ -66,10 +115,13 @@ describe('ScheduleFeature', () => {
     expect(removeButton).toBeVisible()
     expect(removeButton.querySelector('svg')).toBeInTheDocument()
     fireEvent.click(removeButton)
-    expect(screen.getByRole('dialog')).toHaveTextContent('Remove this class?')
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Remove this class?')
+    expect(dialog.parentElement).toHaveClass('popup-backdrop', 'backdrop-blur-sm')
+    expect(dialog.parentElement?.parentElement).toBe(document.body)
     fireEvent.click(screen.getByRole('button', { name: 'Remove for this week' }))
 
-    expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument())
     const savedClasses = JSON.parse(
       window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]',
     ) as Array<{ skippedDates: string[] }>
@@ -77,11 +129,9 @@ describe('ScheduleFeature', () => {
     expect(savedClasses[0].skippedDates).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(
-      screen.getByRole('article', {
-        name: 'CS 101 — Introduction to Computer Science, Sample Professor 1, 09:00 to 09:15, Online',
-      }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('article', {
+      name: 'CS 101 — Introduction to Computer Science, Sample Professor 1, 09:00 to 09:15, Online',
+    })).toBeInTheDocument()
     expect(
       JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]')[0].skippedDates,
     ).toEqual([])
@@ -104,7 +154,7 @@ describe('ScheduleFeature', () => {
       screen.getByRole('button', { name: 'Remove for the rest of the academic year' }),
     )
 
-    expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('article')).not.toBeInTheDocument())
     expect(JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]')).toEqual(
       [],
     )
@@ -116,11 +166,9 @@ describe('ScheduleFeature', () => {
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
 
-    expect(
-      screen.getByRole('article', {
-        name: 'CS 101 — Introduction to Computer Science, Ian Kenneth Domingo Abad, 09:00 to 09:15, Online',
-      }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('article', {
+      name: 'CS 101 — Introduction to Computer Science, Ian Kenneth Domingo Abad, 09:00 to 09:15, Online',
+    })).toBeInTheDocument()
     expect(
       JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]'),
     ).toHaveLength(1)
@@ -136,15 +184,16 @@ describe('ScheduleFeature', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Remove for the rest of the academic year' }),
     )
+    await screen.findByText('History Test Professor (CS 101) was removed from your recurring schedule.')
     fireEvent.click(screen.getByRole('button', { name: /History/ }))
 
     const history = screen.getByRole('region', { name: 'Schedule history' })
     expect(within(history).getByText('History Test Professor (CS 101)')).toBeInTheDocument()
     fireEvent.click(within(history).getByRole('button', { name: 'Undo' }))
 
-    expect(
-      JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]'),
-    ).toHaveLength(1)
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]')).toHaveLength(1),
+    )
     const historyRow = within(history).getByText('History Test Professor (CS 101)').parentElement
       ?.parentElement
     expect(historyRow).toHaveTextContent('Undone')

@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { History, Minus, Plus } from 'lucide-react'
 
 import { toTitleCase } from '../../lib/name'
-import { undoItem } from '../../lib/scheduleActions'
-import { useHistory } from './scheduleHistory'
+import { useHistory, type HistoryItem } from './scheduleHistory'
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -12,7 +11,11 @@ const dateFormatter = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 })
 
-export function HistoryPanel() {
+export function HistoryPanel({
+  onUndo,
+}: {
+  onUndo: (item: HistoryItem) => void
+}) {
   const [open, setOpen] = useState(false)
   const items = useHistory()
 
@@ -70,7 +73,7 @@ export function HistoryPanel() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => undoItem(item)}
+                    onClick={() => onUndo(item)}
                     className="rounded-md border border-pup-maroon px-2.5 py-1 text-xs font-semibold text-pup-maroon hover:bg-[#FDF2F2]"
                   >
                     Undo

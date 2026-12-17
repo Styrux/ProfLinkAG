@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type KeyboardEvent,
 } from 'react'
 import { ArrowLeft, Send } from 'lucide-react'
@@ -276,8 +275,7 @@ export default function MessagesFeature({ user }: { user: AppUser }) {
     }
   }, [selectedId, selectedMessages.length])
 
-  async function sendMessage(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function sendMessage() {
     const body = draft.trim()
     if (!selectedId || !body || isSending) return
 
@@ -306,7 +304,7 @@ export default function MessagesFeature({ user }: { user: AppUser }) {
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      event.currentTarget.form?.requestSubmit()
+      void sendMessage()
     }
   }
 
@@ -447,7 +445,10 @@ export default function MessagesFeature({ user }: { user: AppUser }) {
               </div>
 
               <form
-                onSubmit={event => void sendMessage(event)}
+                onSubmit={event => {
+                  event.preventDefault()
+                  void sendMessage()
+                }}
                 className="flex shrink-0 items-end gap-2 border-t border-stone-200 bg-white p-3"
               >
                 <label htmlFor="message-composer" className="sr-only">

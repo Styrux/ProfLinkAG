@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 
 import { useToast } from '../../components/toastContext'
-import { useLocalStorageState } from '../../hooks/useLocalStorageState'
+import { useAuth } from '../../hooks/useAuth'
+import { useAccountPlannerData } from '../../hooks/useAccountPlannerData'
 import { toTitleCase } from '../../lib/name'
 import { undoItem } from '../../lib/scheduleActions'
 import type { WeeklyClass } from '../../types/planner'
@@ -38,6 +40,72 @@ function formatHour(hour: number) {
   return `${displayHour} ${suffix}`
 }
 
+function WeeklyScheduleSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading weekly class schedule"
+      className="overflow-x-auto rounded-xl border border-stone-200/80 bg-white shadow-panel"
+    >
+      <div aria-hidden="true" className="min-w-[960px] animate-pulse motion-reduce:animate-none">
+        <div className="flex items-center justify-between border-b border-stone-200 bg-[#f2f2e8] px-3 py-3">
+          <span className="h-7 w-24 rounded-md bg-stone-200" />
+          <div className="grid justify-items-center gap-2">
+            <span className="h-4 w-36 rounded bg-stone-200" />
+            <span className="h-3 w-28 rounded bg-stone-100" />
+          </div>
+          <span className="h-7 w-32 rounded-md bg-stone-200" />
+        </div>
+
+        <div className="grid grid-cols-[52px_repeat(7,minmax(120px,1fr))]">
+          <div className="border-r border-stone-200 bg-[#f2f2e8]" />
+          {dayLabels.map(day => (
+            <div
+              key={day}
+              className="grid h-12 content-center justify-items-center gap-1 border-r border-stone-200 bg-[#f2f2e8]"
+            >
+              <span className="h-3 w-8 rounded bg-stone-200" />
+              <span className="h-3 w-5 rounded bg-stone-100" />
+            </div>
+          ))}
+        </div>
+
+        <div
+          className="grid grid-cols-[52px_repeat(7,minmax(120px,1fr))]"
+          style={{ height: 450 }}
+        >
+          <div className="grid content-start justify-items-end gap-7 border-r border-stone-200 px-1 pt-4">
+            {Array.from({ length: 10 }, (_, index) => (
+              <span key={index} className="h-2 w-7 rounded bg-stone-200" />
+            ))}
+          </div>
+          {dayLabels.map((day, index) => (
+            <div
+              key={day}
+              className="relative border-r border-stone-200"
+              style={{
+                backgroundImage:
+                  'repeating-linear-gradient(to bottom, #e7e5e4 0, #e7e5e4 1px, transparent 1px, transparent 30px)',
+              }}
+            >
+              {index % 3 !== 1 ? (
+                <span
+                  className={`absolute left-1 right-1 rounded-md ${
+                    index % 2 ? 'top-24 h-16 bg-green-100' : 'top-14 h-20 bg-blue-100'
+                  }`}
+                />
+              ) : null}
+              {index % 2 === 0 ? (
+                <span className="absolute left-1 right-1 top-52 h-14 rounded-md bg-blue-100" />
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function RemoveScheduleDialog({
   classEntry,
   date,
@@ -58,8 +126,8 @@ function RemoveScheduleDialog({
     day: 'numeric',
   })
 
-  return (
-    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+  return createPortal(
+    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
@@ -101,7 +169,8 @@ function RemoveScheduleDialog({
           </button>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -112,9 +181,15 @@ type UndoRemoval = {
 
 export default function ScheduleFeature() {
   const { notify } = useToast()
-  const [classes, setClasses, storageError] = useLocalStorageState<WeeklyClass[]>(
+  const { user } = useAuth()
+  const {
+    data: classes,
+    setData: setClasses,
+    loading: scheduleLoading,
+    error: storageError,
+  } = useAccountPlannerData<WeeklyClass>(
+    'weekly_schedule',
     weeklyClassStorageKey,
-    [],
   )
   const [weekStart, setWeekStart] = useState(() => getMonday(new Date()))
   const [removeTarget, setRemoveTarget] = useState<{
@@ -163,15 +238,17 @@ export default function ScheduleFeature() {
     })
   }
 
-  function removeForThisWeek() {
+  async function removeForThisWeek() {
     if (!removeTarget) return
     const { classEntry, date } = removeTarget
-    const updatedClasses = classes.map(entry =>
-      entry.id === classEntry.id
-        ? { ...entry, skippedDates: [...(entry.skippedDates ?? []), date] }
-        : entry,
+    const saved = await setClasses(current =>
+      current.map(entry =>
+        entry.id === classEntry.id
+          ? { ...entry, skippedDates: [...(entry.skippedDates ?? []), date] }
+          : entry,
+      ),
     )
-    if (setClasses(updatedClasses)) {
+    if (saved) {
       const undo = {
         classEntry,
         removedDate: date,
@@ -186,11 +263,11 @@ export default function ScheduleFeature() {
     }
   }
 
-  function removeForAcademicYear() {
+  async function removeForAcademicYear() {
     if (!removeTarget) return
     const { classEntry } = removeTarget
-    const updatedClasses = classes.filter(entry => entry.id !== classEntry.id)
-    if (setClasses(updatedClasses)) {
+    const saved = await setClasses(current => current.filter(entry => entry.id !== classEntry.id))
+    if (saved) {
       setRemoveTarget(null)
       const item = logHistory({
         type: 'removed',
@@ -202,23 +279,25 @@ export default function ScheduleFeature() {
       notify({
         message: `${classLabel} was removed from your recurring schedule.`,
         actionLabel: 'Undo',
-        onAction: () => undoItem(item),
+        onAction: () => undoItem(item, setClasses),
       })
     }
   }
 
-  function undoRemovalChange(undoRemoval: UndoRemoval) {
-    const restoredClasses = classes.map(entry =>
-      entry.id === undoRemoval.classEntry.id
-        ? {
-            ...entry,
-            skippedDates: (entry.skippedDates ?? []).filter(
-              date => date !== undoRemoval.removedDate,
-            ),
-          }
-        : entry,
+  async function undoRemovalChange(undoRemoval: UndoRemoval) {
+    const saved = await setClasses(current =>
+      current.map(entry =>
+        entry.id === undoRemoval.classEntry.id
+          ? {
+              ...entry,
+              skippedDates: (entry.skippedDates ?? []).filter(
+                date => date !== undoRemoval.removedDate,
+              ),
+            }
+          : entry,
+      ),
     )
-    if (setClasses(restoredClasses)) {
+    if (saved) {
       const { classEntry } = undoRemoval
       const classLabel = `${toTitleCase(classEntry.professorName)}${classEntry.subjectCode ? ` (${classEntry.subjectCode})` : ''}`
       notify({ message: `Undone: ${classLabel}.` })
@@ -228,10 +307,22 @@ export default function ScheduleFeature() {
   return (
     <section className="space-y-3">
       <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        Personal browser-saved schedule. Added classes appear in their weekday and timeframe; this
-        is not an official published class timetable.
+        {user
+          ? 'Your weekly schedule is saved to your account. Added classes appear in their weekday and timeframe; this is not an official published class timetable.'
+          : (
+              <>
+                <a href="/login" className="font-semibold underline">
+                  Sign in
+                </a>{' '}
+                to view and save your personal weekly schedule. This is not an official published
+                class timetable.
+              </>
+            )}
       </p>
 
+      {scheduleLoading ? (
+        <WeeklyScheduleSkeleton />
+      ) : (
       <div className="overflow-x-auto rounded-xl border border-stone-200/80 bg-white shadow-panel">
         <div className="min-w-[960px]">
           <header className="flex items-center justify-between gap-3 border-b border-stone-200 bg-[#f2f2e8] px-3 py-2">
@@ -247,7 +338,7 @@ export default function ScheduleFeature() {
               <p className="text-[11px] text-stone-500">{weekLabel}</p>
             </div>
             <div className="flex gap-2">
-              <HistoryPanel />
+              <HistoryPanel onUndo={item => undoItem(item, setClasses)} />
               <button
                 type="button"
                 onClick={() => setWeekStart(getMonday(new Date()))}
@@ -385,8 +476,9 @@ export default function ScheduleFeature() {
           </div>
         </div>
       </div>
+      )}
 
-      {!sortedClasses.length ? (
+      {!scheduleLoading && user && !sortedClasses.length ? (
         <p className="rounded-lg border border-dashed border-stone-300 bg-white px-4 py-4 text-center text-xs text-stone-600">
           Your weekly timetable is empty. Add a professor and timeframe from the directory to see
           the class appear here.

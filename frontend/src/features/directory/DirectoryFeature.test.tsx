@@ -1,15 +1,60 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 
 import { ToastProvider } from '../../components/Toast'
 import DirectoryFeature from './DirectoryFeature'
 
+const plannerMocks = vi.hoisted(() => ({
+  user: { id: 'student-account-id', role: 'user' as const } as
+    | { id: string; role: 'user' | 'admin' }
+    | null,
+}))
+
+vi.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ user: plannerMocks.user }),
+}))
+
+vi.mock('../../hooks/useAccountPlannerData', async () => {
+  const { useRef, useState } = await import('react')
+  return {
+    useAccountPlannerData: (_dataType: string, storageKey: string) => {
+      const [data, setData] = useState(() => {
+        const raw = window.localStorage.getItem(storageKey)
+        return raw ? JSON.parse(raw) : []
+      })
+      const current = useRef(data)
+      current.current = data
+      return {
+        data,
+        loading: false,
+        error: null,
+        setData: async (value: unknown) => {
+          const next = typeof value === 'function' ? value(current.current) : value
+          current.current = next as typeof data
+          setData(current.current)
+          window.localStorage.setItem(storageKey, JSON.stringify(next))
+          return true
+        },
+      }
+    },
+  }
+})
+
+vi.mock('../../api/plannerData', () => ({
+  fetchAccountPlannerData: vi.fn(),
+  saveAccountPlannerData: vi.fn(),
+}))
+
 vi.mock('../../lib/supabase', () => ({
   getSupabaseClient: () => ({
     auth: {
       getSession: async () => ({
         data: { session: { access_token: 'test-access-token' } },
+        error: null,
+      }),
+      getUser: async () => ({
+        data: { user: { id: 'student-account-id' } },
         error: null,
       }),
     },
@@ -132,6 +177,7 @@ function fillSubjectDetails() {
 describe('DirectoryFeature', () => {
   beforeEach(() => {
     window.localStorage.clear()
+    plannerMocks.user = { id: 'student-account-id', role: 'user' }
     vi.stubEnv('VITE_SUPABASE_URL', 'https://test-project.supabase.co')
     vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'test-publishable-key')
     vi.stubGlobal('fetch', vi.fn().mockImplementation(directoryResponse))
@@ -149,6 +195,15 @@ describe('DirectoryFeature', () => {
     const loadingState = screen.getByRole('status', { name: 'Loading professors' })
     expect(loadingState.querySelectorAll('[aria-hidden="true"]')).toHaveLength(15)
     expect(screen.queryByText('Loading professors...')).not.toBeInTheDocument()
+  })
+
+  it('requires sign-in before adding a professor to a personal schedule', async () => {
+    plannerMocks.user = null
+    renderDirectory()
+
+    const addButton = await screen.findByRole('button', { name: 'Add Professor Rivera to schedule' })
+    expect(addButton).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
   })
 
   it('loads professors and consented contact details and lets a student add a weekly reminder', async () => {
@@ -211,6 +266,9 @@ describe('DirectoryFeature', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() =>
+      expect(JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]')).toHaveLength(0),
+    )
     expect(
       JSON.parse(window.localStorage.getItem('proflink.weekly-classes.v1') ?? '[]'),
     ).toHaveLength(0)

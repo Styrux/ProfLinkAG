@@ -117,7 +117,10 @@ describe('MessagesFeature', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Write a message' }), {
       target: { value: 'Hello there' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    const composer = screen.getByRole('textbox', { name: 'Write a message' })
+    fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter', shiftKey: true })
+    expect(supabaseMocks.insertPayloads).toHaveLength(0)
+    fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter' })
 
     expect(await screen.findByText('Hello there')).toBeInTheDocument()
     expect(supabaseMocks.insertPayloads).toEqual([

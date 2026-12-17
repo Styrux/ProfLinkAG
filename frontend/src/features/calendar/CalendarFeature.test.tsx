@@ -18,6 +18,32 @@ vi.mock('../../hooks/useAuth', () => ({
   useAuth: () => ({ user: mocks.user }),
 }))
 
+vi.mock('../../hooks/useAccountPlannerData', async () => {
+  const { useRef, useState } = await import('react')
+  return {
+    useAccountPlannerData: (_dataType: string, storageKey: string) => {
+      const [data, setData] = useState(() => {
+        const raw = window.localStorage.getItem(storageKey)
+        return raw ? JSON.parse(raw) : []
+      })
+      const current = useRef(data)
+      current.current = data
+      return {
+        data,
+        loading: false,
+        error: null,
+        setData: async (value: unknown) => {
+          const next = typeof value === 'function' ? value(current.current) : value
+          current.current = next as typeof data
+          setData(current.current)
+          window.localStorage.setItem(storageKey, JSON.stringify(next))
+          return true
+        },
+      }
+    },
+  }
+})
+
 vi.mock('../../lib/supabase', () => ({
   getSupabaseClient: () => ({
     channel: () => mocks.channel,
@@ -43,7 +69,7 @@ describe('CalendarFeature', () => {
     mocks.removeChannel.mockReset()
   })
 
-  it('highlights today and lets the user navigate between months', () => {
+  it('highlights today and lets the user navigate between months', async () => {
     render(<CalendarFeature />)
 
     const today = new Date()
@@ -53,7 +79,10 @@ describe('CalendarFeature', () => {
       day: 'numeric',
       year: 'numeric',
     })
-    expect(screen.getByRole('button', { name: todayLabel })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: todayLabel })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
 
     const currentMonth = today.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
@@ -66,9 +95,23 @@ describe('CalendarFeature', () => {
     expect(screen.getByRole('heading', { name: currentMonth })).toBeInTheDocument()
   })
 
-  it('saves and displays a university event on the selected day', () => {
+  it('shows a calendar skeleton until shared and account data finish loading', () => {
+    mocks.fetchSharedCalendarEvents.mockReturnValue(new Promise(() => {}))
     render(<CalendarFeature />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }))
+
+    expect(
+      screen.getByRole('status', { name: 'Loading university calendar' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add entry' })).not.toBeInTheDocument()
+  })
+
+  it('saves and displays a university event on the selected day', async () => {
+    mocks.user = { id: 'student-account-id', role: 'user' }
+    render(<CalendarFeature />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add entry' }))
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.parentElement).toHaveClass('popup-backdrop', 'backdrop-blur-sm')
+    expect(dialog.parentElement?.parentElement).toBe(document.body)
     fireEvent.change(screen.getByLabelText('Entry type'), { target: { value: 'university' } })
     fireEvent.change(screen.getByLabelText('Event name'), {
       target: { value: 'Sample University Event' },
@@ -77,7 +120,7 @@ describe('CalendarFeature', () => {
     fireEvent.change(screen.getByLabelText('Ends'), { target: { value: '09:00' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save entry' }))
 
-    expect(screen.getByText('Sample University Event')).toBeInTheDocument()
+    expect(await screen.findByText('Sample University Event')).toBeInTheDocument()
     const savedEvents = JSON.parse(
       window.localStorage.getItem('proflink.calendar-events.v1') ?? '[]',
     ) as Array<{ category: string; title: string; modality: string | null }>
@@ -88,6 +131,13 @@ describe('CalendarFeature', () => {
         modality: null,
       }),
     ])
+  })
+
+  it('requires sign-in before adding a personal calendar entry', async () => {
+    render(<CalendarFeature />)
+
+    expect(await screen.findByRole('button', { name: 'Add entry' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
   })
 
   it('shares entries created by an admin and displays shared entries to regular users', async () => {
@@ -111,7 +161,7 @@ describe('CalendarFeature', () => {
     mocks.user = { id: 'admin-user-id', role: 'admin' }
     mocks.createSharedCalendarEvent.mockResolvedValue(sharedEvent)
     const { unmount } = render(<CalendarFeature />)
-    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add entry' }))
     fireEvent.change(screen.getByLabelText('Entry type'), { target: { value: 'university' } })
     fireEvent.change(screen.getByLabelText('Event name'), { target: { value: 'Campus Forum' } })
     fireEvent.change(screen.getByLabelText('Starts'), { target: { value: '08:00' } })
@@ -134,7 +184,8 @@ describe('CalendarFeature', () => {
     expect(screen.queryByRole('button', { name: 'Remove Campus Forum' })).not.toBeInTheDocument()
   })
 
-  it('does not show a weekly class occurrence skipped for this date', () => {
+  it('does not show a weekly class occurrence skipped for this date', async () => {
+    mocks.user = { id: 'student-account-id', role: 'user' }
     const today = new Date()
     const dateKey = [
       today.getFullYear(),
@@ -160,6 +211,6 @@ describe('CalendarFeature', () => {
     render(<CalendarFeature />)
 
     expect(screen.queryByText('Sample Professor 1')).not.toBeInTheDocument()
-    expect(screen.getByText('Nothing planned for this day yet.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing planned for this day yet.')).toBeInTheDocument()
   })
 })

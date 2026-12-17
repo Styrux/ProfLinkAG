@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 
 import { useToast } from '../../components/toastContext'
 import { useAuth } from '../../hooks/useAuth'
-import { useLocalStorageState } from '../../hooks/useLocalStorageState'
+import { useAccountPlannerData } from '../../hooks/useAccountPlannerData'
 import type { ClassModality, PlannerEvent, WeeklyClass } from '../../types/planner'
 import {
   createSharedCalendarEvent,
@@ -51,7 +52,7 @@ function AddCalendarItemDialog({
 }: {
   date: string
   onClose: () => void
-  onSave: (item: PlannerEvent) => void
+  onSave: (item: PlannerEvent) => void | Promise<void>
 }) {
   const { notify } = useToast()
   const [category, setCategory] = useState<'class' | 'university'>('class')
@@ -59,8 +60,9 @@ function AddCalendarItemDialog({
   const [startTime, setStartTime] = useState('')
   const [endTime, setEndTime] = useState('')
   const [modality, setModality] = useState<ClassModality>('in-person')
+  const [saving, setSaving] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     if (startTime >= endTime) {
@@ -68,19 +70,24 @@ function AddCalendarItemDialog({
       return
     }
 
-    onSave({
-      id: crypto.randomUUID(),
-      category,
-      date,
-      title: title.trim(),
-      startTime,
-      endTime,
-      modality: category === 'class' ? modality : null,
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        id: crypto.randomUUID(),
+        category,
+        date,
+        title: title.trim(),
+        startTime,
+        endTime,
+        modality: category === 'class' ? modality : null,
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
-  return (
-    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+  return createPortal(
+    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
@@ -91,8 +98,8 @@ function AddCalendarItemDialog({
           Add to {formatSelectedDate(date)}
         </h2>
         <p className="mt-1 text-xs text-stone-500">
-          Personal entries stay in this browser. Entries created by an administrator are shared
-          with everyone.
+          Personal entries are saved to your account. Entries created by an administrator are
+          shared with everyone.
         </p>
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
@@ -182,12 +189,73 @@ function AddCalendarItemDialog({
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="app-primary-button rounded-md px-4 py-2 text-sm font-medium text-white"
             >
-              Save entry
+              {saving ? 'Saving…' : 'Save entry'}
             </button>
           </div>
         </form>
+      </section>
+    </div>,
+    document.body,
+  )
+}
+
+function UniversityCalendarSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading university calendar"
+      className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.8fr)]"
+    >
+      <section
+        aria-hidden="true"
+        className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel animate-pulse motion-reduce:animate-none sm:p-6"
+      >
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <div className="grid gap-2">
+            <span className="h-6 w-40 rounded bg-stone-200" />
+            <span className="h-3 w-24 rounded bg-stone-100" />
+          </div>
+          <span className="h-9 w-28 rounded-md bg-stone-100" />
+        </div>
+
+        <div className="grid grid-cols-7">
+          {weekdays.map(day => (
+            <span key={day} className="h-8 border-b border-stone-200 bg-stone-100/70" />
+          ))}
+          {Array.from({ length: 42 }, (_, index) => (
+            <span
+              key={index}
+              className="flex min-h-12 items-start justify-center border-b border-r border-stone-100 py-2.5 sm:min-h-[68px]"
+            >
+              <span className="h-6 w-6 rounded-full bg-stone-100" />
+            </span>
+          ))}
+        </div>
+        <div className="mt-4 flex gap-4">
+          <span className="h-3 w-24 rounded bg-stone-100" />
+          <span className="h-3 w-28 rounded bg-stone-100" />
+        </div>
+      </section>
+
+      <section
+        aria-hidden="true"
+        className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel animate-pulse motion-reduce:animate-none sm:p-6"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="grid gap-2">
+            <span className="h-5 w-44 rounded bg-stone-200" />
+            <span className="h-3 w-32 rounded bg-stone-100" />
+          </div>
+          <span className="h-8 w-20 rounded-md bg-stone-200" />
+        </div>
+        <div className="mt-5 grid gap-3">
+          <span className="h-20 rounded-lg border border-blue-100 bg-blue-50/70" />
+          <span className="h-20 rounded-lg border border-amber-100 bg-amber-50/70" />
+          <span className="h-20 rounded-lg border border-blue-100 bg-blue-50/70" />
+        </div>
       </section>
     </div>
   )
@@ -195,19 +263,29 @@ function AddCalendarItemDialog({
 
 export default function CalendarFeature() {
   const { notify } = useToast()
-  const { user } = useAuth()
+  const { user, isLoading: authLoading } = useAuth()
   const today = new Date()
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState(() => toDateKey(today))
-  const [weeklyClasses, , weeklyStorageError] = useLocalStorageState<WeeklyClass[]>(
+  const {
+    data: weeklyClasses,
+    loading: weeklyLoading,
+    error: weeklyStorageError,
+  } = useAccountPlannerData<WeeklyClass>(
+    'weekly_schedule',
     weeklyClassStorageKey,
-    [],
   )
-  const [events, setEvents, eventStorageError] = useLocalStorageState<PlannerEvent[]>(
+  const {
+    data: events,
+    setData: setEvents,
+    loading: eventsLoading,
+    error: eventStorageError,
+  } = useAccountPlannerData<PlannerEvent>(
+    'calendar_entries',
     plannerEventStorageKey,
-    [],
   )
   const [sharedEvents, setSharedEvents] = useState<SharedCalendarEvent[]>([])
+  const [sharedEventsLoading, setSharedEventsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
 
   useEffect(() => {
@@ -229,6 +307,8 @@ export default function CalendarFeature() {
             }`,
           })
         }
+      } finally {
+        if (active) setSharedEventsLoading(false)
       }
     }
 
@@ -274,6 +354,7 @@ export default function CalendarFeature() {
       !entry.skippedDates?.includes(selectedDate),
   )
   const eventsForSelectedDate = calendarEvents.filter(entry => entry.date === selectedDate)
+  const calendarLoading = authLoading || weeklyLoading || eventsLoading || sharedEventsLoading
 
   async function saveEvent(item: PlannerEvent) {
     if (user?.role === 'admin') {
@@ -292,7 +373,12 @@ export default function CalendarFeature() {
       return
     }
 
-    if (setEvents([...events, item])) setIsDialogOpen(false)
+    if (!user) {
+      notify({ message: 'Sign in to save personal calendar entries to your account.' })
+      return
+    }
+
+    if (await setEvents(current => [...current, item])) setIsDialogOpen(false)
   }
 
   async function removeEvent(item: PlannerEvent & { isShared?: boolean }) {
@@ -312,7 +398,8 @@ export default function CalendarFeature() {
       return
     }
 
-    setEvents(events.filter(entry => entry.id !== item.id))
+    if (!user) return
+    await setEvents(current => current.filter(entry => entry.id !== item.id))
   }
 
   function shiftMonth(amount: number) {
@@ -322,10 +409,22 @@ export default function CalendarFeature() {
   return (
     <div className="mx-auto w-full max-w-6xl">
       <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        Personal entries are stored in this browser. Calendar events created by an administrator
+        Personal entries are saved to your account. Calendar events created by an administrator
         are shared with all users.
+        {!user ? (
+          <>
+            {' '}
+            <a href="/login" className="font-semibold text-pup-maroon underline">
+              Sign in
+            </a>{' '}
+            to save personal entries.
+          </>
+        ) : null}
       </p>
 
+      {calendarLoading ? (
+        <UniversityCalendarSkeleton />
+      ) : (
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.8fr)]">
         <section className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -443,6 +542,8 @@ export default function CalendarFeature() {
             <button
               type="button"
               onClick={() => setIsDialogOpen(true)}
+              disabled={!user || weeklyLoading || eventsLoading}
+              title={!user ? 'Sign in to save personal entries' : undefined}
               className="app-primary-button shrink-0 rounded-md px-3 py-2 text-xs font-medium text-white"
             >
               Add entry
@@ -450,7 +551,12 @@ export default function CalendarFeature() {
           </div>
 
           <div className="mt-5 space-y-3">
-            {scheduledForSelectedDate.map(entry => (
+            {weeklyLoading || eventsLoading ? (
+              <p role="status" className="rounded-lg border border-stone-200 px-4 py-6 text-center text-sm text-stone-500">
+                Loading your account calendar…
+              </p>
+            ) : null}
+            {!weeklyLoading && scheduledForSelectedDate.map(entry => (
               <article
                 key={entry.id}
                 className="rounded-lg border border-blue-100 bg-blue-50/70 p-3"
@@ -465,7 +571,7 @@ export default function CalendarFeature() {
               </article>
             ))}
 
-            {eventsForSelectedDate.map(entry => (
+            {!eventsLoading && eventsForSelectedDate.map(entry => (
               <article
                 key={entry.id}
                 className={`rounded-lg border p-3 ${
@@ -501,7 +607,10 @@ export default function CalendarFeature() {
               </article>
             ))}
 
-            {scheduledForSelectedDate.length === 0 && eventsForSelectedDate.length === 0 ? (
+            {!weeklyLoading &&
+            !eventsLoading &&
+            scheduledForSelectedDate.length === 0 &&
+            eventsForSelectedDate.length === 0 ? (
               <p className="rounded-lg border border-dashed border-stone-200 px-4 py-8 text-center text-sm text-stone-500">
                 Nothing planned for this day yet.
               </p>
@@ -509,6 +618,7 @@ export default function CalendarFeature() {
           </div>
         </section>
       </div>
+      )}
 
       {isDialogOpen ? (
         <AddCalendarItemDialog

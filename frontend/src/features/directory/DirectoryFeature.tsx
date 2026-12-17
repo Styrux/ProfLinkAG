@@ -6,7 +6,8 @@ import { Check, Plus } from 'lucide-react'
 
 import { fetchDepartments, fetchProfessors } from '../../api/professors'
 import { useToast } from '../../components/toastContext'
-import { useLocalStorageState } from '../../hooks/useLocalStorageState'
+import { useAuth } from '../../hooks/useAuth'
+import { useAccountPlannerData } from '../../hooks/useAccountPlannerData'
 import { undoItem } from '../../lib/scheduleActions'
 import { toTitleCase } from '../../lib/name'
 import type { ClassModality, ProfessorProfile, WeeklyClass } from '../../types/planner'
@@ -30,10 +31,12 @@ const weekdays = [
 function AddToScheduleButton({
   name,
   added,
+  disabled = false,
   onClick,
 }: {
   name: string
   added?: boolean
+  disabled?: boolean
   onClick: () => void
 }) {
   return (
@@ -41,11 +44,12 @@ function AddToScheduleButton({
       type="button"
       aria-label={added ? `Edit ${name} in schedule` : `Add ${name} to schedule`}
       title={added ? 'In your schedule' : 'Add to schedule'}
+      disabled={disabled}
       onClick={event => {
         event.stopPropagation()
         onClick()
       }}
-      className={`grid h-9 w-9 place-items-center rounded-full transition duration-150 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#800000] focus-visible:outline-offset-2 ${
+      className={`grid h-9 w-9 place-items-center rounded-full transition duration-150 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#800000] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
         added
           ? 'border border-[#800000] bg-[#FDF2F2] text-[#800000] hover:bg-[#6B0000] hover:text-white'
           : 'bg-[#800000] text-white shadow-[0_2px_6px_rgba(128,0,0,0.3)] hover:bg-[#6B0000]'
@@ -65,7 +69,7 @@ function AddToScheduleDialog({
   professor: ProfessorProfile
   weeklyClasses: WeeklyClass[]
   onClose: () => void
-  onSave: (entries: WeeklyClass[]) => void
+  onSave: (entries: WeeklyClass[]) => void | Promise<void>
 }) {
   const { notify } = useToast()
   const [selectedDays, setSelectedDays] = useState<number[]>([])
@@ -82,8 +86,9 @@ function AddToScheduleDialog({
     p: 0,
   })
   const [modality, setModality] = useState<ClassModality>('in-person')
+  const [saving, setSaving] = useState(false)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const trimmedSubjectCode = subjectCode.trim()
@@ -119,19 +124,24 @@ function AddToScheduleDialog({
       return
     }
 
-    onSave(
-      selectedDays.map(dayOfWeek => ({
-        id: crypto.randomUUID(),
-        professorId: professor.id,
-        professorName: professor.name,
-        subjectCode: trimmedSubjectCode,
-        subjectDescription: trimmedSubjectDescription,
-        dayOfWeek,
-        startTime: formattedStartTime,
-        endTime: formattedEndTime,
-        modality,
-      })),
-    )
+    setSaving(true)
+    try {
+      await onSave(
+        selectedDays.map(dayOfWeek => ({
+          id: crypto.randomUUID(),
+          professorId: professor.id,
+          professorName: professor.name,
+          subjectCode: trimmedSubjectCode,
+          subjectDescription: trimmedSubjectDescription,
+          dayOfWeek,
+          startTime: formattedStartTime,
+          endTime: formattedEndTime,
+          modality,
+        })),
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -152,7 +162,7 @@ function AddToScheduleDialog({
         </h2>
         <p className="mt-2 text-sm text-slate-600">{professor.name}</p>
         <p className="mt-1 text-xs text-stone-500">
-          This creates a personal weekly reminder stored in this browser.
+          This creates a personal weekly reminder saved to your account.
         </p>
 
         <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
@@ -261,9 +271,10 @@ function AddToScheduleDialog({
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="app-primary-button rounded-md px-4 py-2 text-sm font-medium text-white"
             >
-              Add to schedule
+              {saving ? 'Saving…' : 'Add to schedule'}
             </button>
           </div>
         </form>
@@ -274,6 +285,7 @@ function AddToScheduleDialog({
 
 export default function DirectoryFeature() {
   const { notify } = useToast()
+  const { user } = useAuth()
   const {
     data: professors = [],
     error: professorsError,
@@ -287,9 +299,14 @@ export default function DirectoryFeature() {
     queryKey: ['college-departments'],
     queryFn: fetchDepartments,
   })
-  const [weeklyClasses, setWeeklyClasses, storageError] = useLocalStorageState<WeeklyClass[]>(
+  const {
+    data: weeklyClasses,
+    setData: setWeeklyClasses,
+    loading: scheduleLoading,
+    error: storageError,
+  } = useAccountPlannerData<WeeklyClass>(
+    'weekly_schedule',
     weeklyClassStorageKey,
-    [],
   )
   const [search, setSearch] = useState('')
   const [selectedCollege, setSelectedCollege] = useState('')
@@ -350,8 +367,9 @@ export default function DirectoryFeature() {
     return collegeOk && deptOk && searchOk
   })
 
-  function saveClass(entries: WeeklyClass[]) {
-    if (!setWeeklyClasses([...weeklyClasses, ...entries])) return
+  async function saveClass(entries: WeeklyClass[]) {
+    const saved = await setWeeklyClasses(current => [...current, ...entries])
+    if (!saved) return
     const professorName = toTitleCase(entries[0]?.professorName ?? '')
     const classCode = entries[0]?.subjectCode ?? null
     const item = logHistory({
@@ -364,7 +382,7 @@ export default function DirectoryFeature() {
     notify({
       message: `${classLabel} was added to your recurring schedule.`,
       actionLabel: 'Undo',
-      onAction: () => undoItem(item),
+      onAction: () => undoItem(item, setWeeklyClasses),
     })
     setSelectedProfessor(null)
   }
@@ -435,6 +453,14 @@ export default function DirectoryFeature() {
             </span>
           </Link>
         </form>
+        {!user ? (
+          <p className="mt-2 text-xs text-stone-500">
+            <Link to="/login" className="font-semibold text-pup-maroon underline">
+              Sign in
+            </Link>{' '}
+            to save your weekly schedule to your account.
+          </p>
+        ) : null}
       </div>
 
       <section aria-label="Professor directory" className="mt-6 sm:mt-8">
@@ -487,6 +513,7 @@ export default function DirectoryFeature() {
                   <AddToScheduleButton
                     name={professor.name}
                     added={scheduledIds.has(professor.id)}
+                    disabled={!user || scheduleLoading}
                     onClick={() => setSelectedProfessor(professor)}
                   />
                 }
