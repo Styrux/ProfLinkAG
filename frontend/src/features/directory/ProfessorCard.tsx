@@ -90,17 +90,18 @@ export function ProfessorCard({
           <path d="M5 36a15 15 0 0 1 30 0z" />
         </svg>
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1 pb-10 pr-11">
+      <div className="prof-body flex min-w-0 flex-1 flex-col gap-1 pb-10">
         <button
           type="button"
           aria-label={`View ${displayName}`}
+          title={displayName}
           onClick={event => {
             if (onSelect) {
               onSelect(professor)
               event.stopPropagation()
             }
           }}
-          className="prof-name truncate self-start py-1 text-left text-base font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
+          className="prof-name max-w-full py-1 text-left text-base font-semibold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-pup-maroon/40"
         >
           {displayName}
         </button>
@@ -156,7 +157,7 @@ export function ProfessorCard({
             <PhoneAction phone={professor.phone} />
           ) : null}
         </span>
-      </span>
+      </div>
       {action ? (
         <div className={compact ? 'card-action' : 'card-action card-action--schedule'}>
           {action}

@@ -468,14 +468,14 @@ export default function ScheduleFeature() {
                           <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                         </button>
                         <p
-                          className="block w-full min-w-0 truncate pr-1 font-medium"
+                          className="user-text block w-full min-w-0 pr-1 font-medium"
                           title={`${detailLabel} · ${modalityLabel}`}
                         >
                           {subjectLabel || toTitleCase(entry.professorName)}
                         </p>
                         {height >= 48 ? (
                           <p
-                            className={`block w-full min-w-0 truncate pr-1 ${modalityStyles.text}`}
+                            className={`user-text block w-full min-w-0 pr-1 ${modalityStyles.text}`}
                           >
                             {additionalDetails}
                           </p>

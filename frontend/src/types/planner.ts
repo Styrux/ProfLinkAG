@@ -1,4 +1,29 @@
+import { ENTRY_TYPES, type EntryType } from './calendarEntries'
+
 export type ClassModality = 'in-person' | 'online'
+export type CalendarEntryType = EntryType
+
+export function normalizeCalendarEntryType(value: unknown): CalendarEntryType {
+  switch (value) {
+    case 'university':
+    case 'event':
+      return 'university'
+    case 'holiday':
+    case 'exam':
+    case 'enrollment':
+    case 'other':
+    case 'personal':
+      return value
+    case 'class':
+      return 'other'
+    default:
+      return 'other'
+  }
+}
+
+export function getCalendarEntryTypeLabel(value: unknown): string {
+  return ENTRY_TYPES[normalizeCalendarEntryType(value)].label
+}
 
 export interface ProfessorProfile {
   id: string
@@ -33,10 +58,16 @@ export interface WeeklyClass {
 
 export interface PlannerEvent {
   id: string
-  category: 'class' | 'university'
-  date: string
+  startDate: string
+  endDate: string
+  entryType: CalendarEntryType
+  isAllDay: boolean
   title: string
-  startTime: string
-  endTime: string
+  startTime: string | null
+  endTime: string | null
+  notes: string | null
   modality: ClassModality | null
+  createdBy?: string | null
+  owner?: string | null
+  canEdit?: boolean
 }

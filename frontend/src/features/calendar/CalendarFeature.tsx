@@ -5,11 +5,19 @@ import { X } from 'lucide-react'
 import { useToast } from '../../components/toastContext'
 import { useAuth } from '../../hooks/useAuth'
 import { useAccountPlannerData } from '../../hooks/useAccountPlannerData'
-import type { ClassModality, PlannerEvent, WeeklyClass } from '../../types/planner'
+import {
+  getCalendarEntryTypeLabel,
+  type CalendarEntryType,
+  type ClassModality,
+  type PlannerEvent,
+  type WeeklyClass,
+} from '../../types/planner'
+import { ENTRY_TYPES } from '../../types/calendarEntries'
 import {
   createSharedCalendarEvent,
   deleteSharedCalendarEvent,
   fetchSharedCalendarEvents,
+  updateSharedCalendarEvent,
   type SharedCalendarEvent,
 } from '../../api/calendar'
 import { getSupabaseClient } from '../../lib/supabase'
@@ -46,42 +54,118 @@ function formatSelectedDate(dateKey: string) {
   })
 }
 
+function formatShortDate(dateKey: string) {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })
+}
+
+function formatTime12Hour(time: string | null) {
+  if (!time) return null
+  const [hoursText, minutes] = time.split(':')
+  const hours = Number(hoursText)
+  if (!Number.isInteger(hours) || hours < 0 || hours > 23 || !minutes) return time
+  return `${hours % 12 || 12}:${minutes.slice(0, 2)} ${hours < 12 ? 'AM' : 'PM'}`
+}
+
+function normalizePlannerEvent(
+  event: PlannerEvent,
+  sessionUserId?: string,
+  isAdmin = false,
+): PlannerEvent {
+  const legacy = event as PlannerEvent & {
+    category?: string
+    date?: string
+    endDate?: string
+    notes?: string | null
+    isAllDay?: boolean
+  }
+  const startDate = legacy.startDate ?? legacy.date ?? ''
+  const entryType: CalendarEntryType = 'personal'
+  const createdBy = legacy.createdBy ?? legacy.owner ?? sessionUserId ?? null
+  return {
+    id: legacy.id,
+    startDate,
+    endDate: legacy.endDate ?? startDate,
+    entryType,
+    isAllDay: legacy.isAllDay ?? false,
+    title: legacy.title,
+    startTime: legacy.startTime ?? null,
+    endTime: legacy.endTime ?? null,
+    notes: legacy.notes ?? null,
+    modality: legacy.modality ?? null,
+    createdBy,
+    owner: legacy.owner ?? null,
+    canEdit:
+      (entryType === 'personal' && createdBy === sessionUserId) ||
+      (entryType !== 'personal' && isAdmin),
+  }
+}
+
 function AddCalendarItemDialog({
   date,
+  initialEvent,
+  isAdmin,
   onClose,
   onSave,
 }: {
   date: string
+  initialEvent?: PlannerEvent
+  isAdmin: boolean
   onClose: () => void
-  onSave: (item: PlannerEvent) => void | Promise<void>
+  onSave: (item: PlannerEvent, editing: boolean) => Promise<boolean>
 }) {
   const { notify } = useToast()
-  const [category, setCategory] = useState<'class' | 'university'>('class')
-  const [title, setTitle] = useState('')
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
-  const [modality, setModality] = useState<ClassModality>('in-person')
+  const [startDate, setStartDate] = useState(initialEvent?.startDate ?? date)
+  const [entryType, setEntryType] = useState<CalendarEntryType>(
+    initialEvent?.entryType ?? (isAdmin ? 'university' : 'personal'),
+  )
+  const [endDate, setEndDate] = useState(initialEvent?.endDate ?? date)
+  const [isAllDay, setIsAllDay] = useState(initialEvent?.isAllDay ?? false)
+  const [title, setTitle] = useState(initialEvent?.title ?? '')
+  const [startTime, setStartTime] = useState(initialEvent?.startTime ?? '')
+  const [endTime, setEndTime] = useState(initialEvent?.endTime ?? '')
+  const [notes, setNotes] = useState(initialEvent?.notes ?? '')
+  const [modality, setModality] = useState<ClassModality | null>(
+    initialEvent?.modality ?? (entryType === 'personal' ? 'in-person' : null),
+  )
   const [saving, setSaving] = useState(false)
+  const multiDay = endDate > startDate
+  const timesDisabled = isAllDay || multiDay
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (startTime >= endTime) {
-      notify({ message: 'End time must be later than start time.' })
+    if (endDate < startDate) {
+      notify({ message: 'End date cannot be before start date.' })
+      return
+    }
+
+    if (!timesDisabled && (!startTime || !endTime || startTime >= endTime)) {
+      notify({ message: 'Enter times with the end later than the start.' })
       return
     }
 
     setSaving(true)
     try {
-      await onSave({
-        id: crypto.randomUUID(),
-        category,
-        date,
+      const saved = await onSave({
+        id: initialEvent?.id ?? crypto.randomUUID(),
+        startDate,
+        endDate,
+        entryType,
+        isAllDay: isAllDay || multiDay,
         title: title.trim(),
-        startTime,
-        endTime,
-        modality: category === 'class' ? modality : null,
-      })
+        startTime: timesDisabled ? null : startTime || null,
+        endTime: timesDisabled ? null : endTime || null,
+        notes: notes.trim() || null,
+        modality: entryType === 'personal' ? modality : null,
+        createdBy: initialEvent?.createdBy ?? initialEvent?.owner ?? null,
+        owner: initialEvent?.owner ?? initialEvent?.createdBy ?? null,
+      }, initialEvent !== undefined)
+      if (saved) onClose()
     } finally {
       setSaving(false)
     }
@@ -103,7 +187,7 @@ function AddCalendarItemDialog({
       >
         <div className="modal-head">
           <h2 id="add-calendar-item-title" className="text-xl font-semibold text-slate-900">
-            Add to {formatSelectedDate(date)}
+            {initialEvent ? 'Edit calendar entry' : `Add to ${formatSelectedDate(startDate)}`}
           </h2>
           <p className="mt-1 text-xs text-stone-500">
             Personal entries are saved to your account. Entries created by an administrator are
@@ -116,82 +200,143 @@ function AddCalendarItemDialog({
 
         <form className="contents" onSubmit={handleSubmit}>
           <div className="modal-body grid gap-4">
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-            Entry type
-            <select
-              autoFocus
-              value={category}
-              onChange={event => setCategory(event.target.value as 'class' | 'university')}
-              className="h-10 rounded-md border border-stone-300 bg-white px-3 outline-none focus:border-pup-maroon"
-            >
-              <option value="class">My class</option>
-              <option value="university">University event</option>
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-            {category === 'class' ? 'Class name' : 'Event name'}
-            <input
-              required
-              value={title}
-              onChange={event => setTitle(event.target.value)}
-              placeholder={
-                category === 'class' ? 'e.g. Information Technology' : 'e.g. University holiday'
-              }
-              className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
-            />
-          </label>
-
-          <div className="time-grid">
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-              Starts
+              Entry type
+              {isAdmin && initialEvent?.entryType !== 'personal' ? (
+                <select
+                  autoFocus={!initialEvent}
+                  value={entryType}
+                  onChange={event => setEntryType(event.target.value as CalendarEntryType)}
+                  className="h-10 rounded-md border border-stone-300 bg-white px-3 outline-none focus:border-pup-maroon"
+                >
+                  <option value="university">University event</option>
+                  <option value="holiday">Holiday</option>
+                  <option value="exam">Examination</option>
+                  <option value="enrollment">Enrollment period</option>
+                  <option value="other">Other</option>
+                </select>
+              ) : (
+                <span>Personal</span>
+              )}
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+              {entryType === 'personal' ? 'Entry name' : 'Event name'}
               <input
-                type="time"
                 required
-                value={startTime}
-                onChange={event => setStartTime(event.target.value)}
+                maxLength={100}
+                value={title}
+                onChange={event => setTitle(event.target.value)}
+                className="user-text h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
+                placeholder={entryType === 'personal' ? 'e.g. Study session' : 'Event name'}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+              Start date
+              <input
+                type="date"
+                required
+                value={startDate}
+                onChange={event => {
+                  const nextStartDate = event.target.value
+                  setStartDate(nextStartDate)
+                  if (endDate < nextStartDate) setEndDate(nextStartDate)
+                  if (endDate > nextStartDate) setIsAllDay(true)
+                }}
                 className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
               />
             </label>
+
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-              Ends
+              End date
               <input
-                type="time"
+                type="date"
                 required
-                value={endTime}
-                onChange={event => setEndTime(event.target.value)}
+                min={startDate}
+                value={endDate}
+                onChange={event => {
+                  setEndDate(event.target.value)
+                  if (event.target.value > startDate) setIsAllDay(true)
+                }}
                 className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
               />
             </label>
-          </div>
 
-          {category === 'class' ? (
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-slate-700">Class format</legend>
-              <div className="flex gap-4 text-sm text-slate-700">
-                <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={isAllDay || multiDay}
+                disabled={multiDay}
+                onChange={event => setIsAllDay(event.target.checked)}
+                className="accent-pup-maroon"
+              />
+              All day
+            </label>
+
+            {!timesDisabled ? (
+              <div className="time-grid">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                  Starts
                   <input
-                    type="radio"
-                    name="calendar-modality"
-                    checked={modality === 'in-person'}
-                    onChange={() => setModality('in-person')}
-                    className="accent-pup-maroon"
+                    type="time"
+                    required
+                    value={startTime}
+                    onChange={event => setStartTime(event.target.value)}
+                    className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
                   />
-                  Face to face
                 </label>
-                <label className="flex items-center gap-2">
+                <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                  Ends
                   <input
-                    type="radio"
-                    name="calendar-modality"
-                    checked={modality === 'online'}
-                    onChange={() => setModality('online')}
-                    className="accent-pup-maroon"
+                    type="time"
+                    required
+                    value={endTime}
+                    onChange={event => setEndTime(event.target.value)}
+                    className="h-10 rounded-md border border-stone-300 px-3 outline-none focus:border-pup-maroon"
                   />
-                  Online
                 </label>
               </div>
-            </fieldset>
-          ) : null}
+            ) : null}
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+              Notes
+              <textarea
+                value={notes}
+                onChange={event => setNotes(event.target.value)}
+                maxLength={500}
+                className="user-text min-h-20 rounded-md border border-stone-300 px-3 py-2 outline-none focus:border-pup-maroon"
+                rows={3}
+              />
+            </label>
+
+            {entryType === 'personal' ? (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-slate-700">Class format</legend>
+                <div className="flex gap-4 text-sm text-slate-700">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="calendar-modality"
+                      checked={modality === 'in-person'}
+                      onChange={() => setModality('in-person')}
+                      className="accent-pup-maroon"
+                    />
+                    Face to face
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="calendar-modality"
+                      checked={modality === 'online'}
+                      onChange={() => setModality('online')}
+                      className="accent-pup-maroon"
+                    />
+                    Online
+                  </label>
+                </div>
+              </fieldset>
+            ) : null}
           </div>
           <div className="modal-foot">
             <button
@@ -277,7 +422,9 @@ function UniversityCalendarSkeleton() {
 
 export default function CalendarFeature() {
   const { notify } = useToast()
-  const { user, isLoading: authLoading } = useAuth()
+  const { user, supabaseUser, isLoading: authLoading } = useAuth()
+  const sessionUserId = supabaseUser?.id
+  const isAdmin = supabaseUser?.app_metadata?.role === 'admin'
   const today = new Date()
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState(() => toDateKey(today))
@@ -301,6 +448,9 @@ export default function CalendarFeature() {
   const [sharedEvents, setSharedEvents] = useState<SharedCalendarEvent[]>([])
   const [sharedEventsLoading, setSharedEventsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<
+    (PlannerEvent & { isShared?: boolean }) | null
+  >(null)
 
   useEffect(() => {
     const storageError = weeklyStorageError ?? eventStorageError
@@ -311,7 +461,7 @@ export default function CalendarFeature() {
     let active = true
     const loadSharedEvents = async () => {
       try {
-        const nextEvents = await fetchSharedCalendarEvents()
+        const nextEvents = await fetchSharedCalendarEvents(sessionUserId, isAdmin)
         if (active) setSharedEvents(nextEvents)
       } catch (error) {
         if (active) {
@@ -353,10 +503,27 @@ export default function CalendarFeature() {
         active = false
       }
     }
-  }, [notify])
+  }, [isAdmin, notify, sessionUserId])
 
   const todayKey = toDateKey(today)
-  const calendarEvents: Array<PlannerEvent & { isShared?: boolean }> = [...events, ...sharedEvents]
+  const normalizedEvents = useMemo(
+    () => events.map(event => normalizePlannerEvent(event, sessionUserId, isAdmin)),
+    [events, isAdmin, sessionUserId],
+  )
+  const sessionSharedEvents = useMemo(
+    () =>
+      sharedEvents.map(entry => ({
+        ...entry,
+        canEdit:
+          (entry.entryType === 'personal' && entry.createdBy === sessionUserId) ||
+          (entry.entryType !== 'personal' && isAdmin),
+      })),
+    [isAdmin, sessionUserId, sharedEvents],
+  )
+  const calendarEvents: Array<(PlannerEvent & { isShared: false }) | SharedCalendarEvent> = [
+    ...normalizedEvents.map(entry => ({ ...entry, isShared: false as const })),
+    ...sessionSharedEvents,
+  ]
   const monthDays = useMemo(() => getMonthDays(month), [month])
   const selectedDateObject = useMemo(() => {
     const [year, monthNumber, day] = selectedDate.split('-').map(Number)
@@ -367,37 +534,89 @@ export default function CalendarFeature() {
       entry.dayOfWeek === selectedDateObject.getDay() &&
       !entry.skippedDates?.includes(selectedDate),
   )
-  const eventsForSelectedDate = calendarEvents.filter(entry => entry.date === selectedDate)
+  const eventsForSelectedDate = calendarEvents.filter(
+    entry => entry.startDate <= selectedDate && entry.endDate >= selectedDate,
+  )
   const calendarLoading = authLoading || weeklyLoading || eventsLoading || sharedEventsLoading
 
-  async function saveEvent(item: PlannerEvent) {
-    if (user?.role === 'admin') {
+  async function saveEvent(item: PlannerEvent, editing: boolean): Promise<boolean> {
+    if (editing) {
+      const canEdit =
+        (item.entryType === 'personal' && item.createdBy === sessionUserId) ||
+        (item.entryType !== 'personal' && isAdmin)
+      if (!canEdit) return false
+      const isSharedEvent = sharedEvents.some(entry => entry.id === item.id)
+      if (!isSharedEvent) {
+        return setEvents(current => current.map(entry => (entry.id === item.id ? item : entry)))
+      }
+      if (!sessionUserId) return false
       try {
-        const sharedEvent = await createSharedCalendarEvent(item, user.id)
+        const updatedEvent = await updateSharedCalendarEvent(item, sessionUserId, isAdmin)
+        if (!updatedEvent) {
+          notify({ message: 'Nothing was changed. Check your permissions.' })
+          return false
+        }
+        setSharedEvents(current =>
+          current.map(entry => (entry.id === updatedEvent.id ? updatedEvent : entry)),
+        )
+        notify({ message: 'Calendar entry updated.' })
+        return true
+      } catch (error) {
+        notify({
+          message: `Could not update calendar entry: ${
+            error instanceof Error ? error.message : 'Unexpected error.'
+          }`,
+        })
+        return false
+      }
+    }
+
+    if (isAdmin && sessionUserId) {
+      try {
+        const sharedEvent = await createSharedCalendarEvent(item, sessionUserId, isAdmin)
         setSharedEvents(current => [...current, sharedEvent])
-        setIsDialogOpen(false)
         notify({ message: 'Event shared with everyone.' })
+        return true
       } catch (error) {
         notify({
           message: `Could not save shared event: ${
             error instanceof Error ? error.message : 'Unexpected error.'
           }`,
         })
+        return false
       }
-      return
     }
 
-    if (!user) {
+    if (!user || !sessionUserId) {
       notify({ message: 'Sign in to save personal calendar entries to your account.' })
-      return
+      return false
     }
 
-    if (await setEvents(current => [...current, item])) setIsDialogOpen(false)
+    try {
+      const personalEvent = await createSharedCalendarEvent(
+        { ...item, entryType: 'personal', createdBy: sessionUserId, owner: sessionUserId },
+        sessionUserId,
+        isAdmin,
+      )
+      setSharedEvents(current => [...current, personalEvent])
+      notify({ message: 'Personal entry saved. Only you can see it.' })
+      return true
+    } catch (error) {
+      notify({
+        message: `Could not save personal entry: ${
+          error instanceof Error ? error.message : 'Unexpected error.'
+        }`,
+      })
+      return false
+    }
   }
 
   async function removeEvent(item: PlannerEvent & { isShared?: boolean }) {
     if (item.isShared) {
-      if (user?.role !== 'admin') return
+      const canEdit =
+        (item.entryType === 'personal' && item.createdBy === sessionUserId) ||
+        (item.entryType !== 'personal' && isAdmin)
+      if (!canEdit) return
       try {
         await deleteSharedCalendarEvent(item.id)
         setSharedEvents(current => current.filter(entry => entry.id !== item.id))
@@ -423,8 +642,8 @@ export default function CalendarFeature() {
   return (
     <div className="mx-auto w-full max-w-6xl">
       <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-        Personal entries are saved to your account. Calendar events created by an administrator
-        are shared with all users.
+        Personal entries are private to your account. Calendar events are created by administrators
+        and shared with everyone.
         {!user ? (
           <>
             {' '}
@@ -439,8 +658,8 @@ export default function CalendarFeature() {
       {calendarLoading ? (
         <UniversityCalendarSkeleton />
       ) : (
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.8fr)]">
-        <section className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
+      <div className="cal-layout">
+        <section className="cal-main rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-slate-900">
@@ -498,7 +717,9 @@ export default function CalendarFeature() {
                 entry =>
                   entry.dayOfWeek === date.getDay() && !entry.skippedDates?.includes(dateKey),
               )
-              const hasEvent = calendarEvents.some(entry => entry.date === dateKey)
+              const hasEvent = calendarEvents.some(
+                entry => entry.startDate <= dateKey && entry.endDate >= dateKey,
+              )
 
               return (
                 <button
@@ -545,7 +766,7 @@ export default function CalendarFeature() {
           </div>
         </section>
 
-        <section className="rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
+        <section className="cal-side rounded-xl border border-stone-200/80 bg-gradient-to-br from-white via-white to-slate-50 p-4 shadow-panel sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">
@@ -555,7 +776,10 @@ export default function CalendarFeature() {
             </div>
             <button
               type="button"
-              onClick={() => setIsDialogOpen(true)}
+              onClick={() => {
+                setEditingEvent(null)
+                setIsDialogOpen(true)
+              }}
               disabled={!user || weeklyLoading || eventsLoading}
               title={!user ? 'Sign in to save personal entries' : undefined}
               className="app-primary-button shrink-0 rounded-md px-3 py-2 text-xs font-medium text-white"
@@ -589,34 +813,75 @@ export default function CalendarFeature() {
               <article
                 key={entry.id}
                 className={`rounded-lg border p-3 ${
-                  entry.category === 'university'
-                    ? 'border-amber-200 bg-amber-50'
-                    : 'border-blue-100 bg-blue-50/70'
+                  entry.entryType === 'personal'
+                    ? 'border-slate-200 bg-slate-50'
+                    : 'border-amber-200 bg-amber-50'
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-slate-700">
-                      {entry.startTime}–{entry.endTime} ·{' '}
-                      {entry.category === 'university' ? 'University event' : 'Class'}
+                    <p
+                      className="text-xs font-semibold"
+                      style={{ color: ENTRY_TYPES[entry.entryType].color }}
+                    >
+                      {entry.isAllDay
+                        ? 'All day'
+                        : entry.startDate !== entry.endDate
+                          ? 'Multi-day'
+                          : [formatTime12Hour(entry.startTime), formatTime12Hour(entry.endTime)]
+                              .filter(Boolean)
+                              .join('–')}
+                      {entry.isAllDay ||
+                      entry.startDate !== entry.endDate ||
+                      entry.startTime ||
+                      entry.endTime
+                        ? ' · '
+                        : ''}
+                      {getCalendarEntryTypeLabel(entry.entryType)}
                     </p>
-                    <p className="mt-1 text-sm font-medium text-slate-800">{entry.title}</p>
+                    <p className="user-text mt-1 text-sm font-medium text-slate-800">{entry.title}</p>
+                    {entry.entryType === 'personal' ? (
+                      <p className="mt-1 text-[11px] font-medium text-slate-500">Only you</p>
+                    ) : null}
+                    {entry.startDate !== entry.endDate ? (
+                      <p className="mt-1 text-xs text-stone-600">
+                        {formatShortDate(entry.startDate)} – {formatShortDate(entry.endDate)}
+                      </p>
+                    ) : null}
+                    {entry.notes ? (
+                      <p className="user-text mt-1 text-xs text-stone-600">{entry.notes}</p>
+                    ) : null}
                     {entry.modality ? (
                       <p className="mt-1 text-xs text-stone-600">
                         {entry.modality === 'online' ? 'Online' : 'Face to face'}
                       </p>
                     ) : null}
                   </div>
-                  {(!entry.isShared || user?.role === 'admin') && (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${entry.title}`}
-                      onClick={() => void removeEvent(entry)}
-                      className="text-xs font-medium text-stone-500 hover:text-red-700"
-                    >
-                      Remove
-                    </button>
-                  )}
+                  <div className="flex shrink-0 gap-2">
+                    {entry.canEdit ? (
+                      <button
+                        type="button"
+                        aria-label={`Edit ${entry.title}`}
+                        onClick={() => {
+                          setEditingEvent(entry)
+                          setIsDialogOpen(true)
+                        }}
+                        className="text-xs font-medium text-pup-maroon hover:underline"
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                    {entry.canEdit && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${entry.title}`}
+                        onClick={() => void removeEvent(entry)}
+                        className="text-xs font-medium text-stone-500 hover:text-red-700"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}
@@ -636,8 +901,14 @@ export default function CalendarFeature() {
 
       {isDialogOpen ? (
         <AddCalendarItemDialog
-          date={selectedDate}
-          onClose={() => setIsDialogOpen(false)}
+          key={editingEvent?.id ?? 'new'}
+          date={editingEvent?.startDate ?? selectedDate}
+          initialEvent={editingEvent ?? undefined}
+          isAdmin={isAdmin}
+          onClose={() => {
+            setIsDialogOpen(false)
+            setEditingEvent(null)
+          }}
           onSave={saveEvent}
         />
       ) : null}

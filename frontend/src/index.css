@@ -292,6 +292,28 @@ body:has(.popup-backdrop) {
 
 .prof-card {
   position: relative;
+  min-width: 0;
+}
+
+.prof-card .prof-body {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.prof-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.prof-pills > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .prof-card .card-action--schedule {
@@ -304,6 +326,29 @@ body:has(.popup-backdrop) {
 
 .prof-card:has(.card-action--schedule) {
   padding-bottom: 52px;
+}
+
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.cal-main,
+.cal-side {
+  min-width: 0;
+}
+
+.user-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+
+@media (max-width: 1023px) {
+  .cal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .landing-glass-panel {
