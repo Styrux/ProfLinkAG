@@ -3,11 +3,27 @@ import { useEffect, useRef, useState } from 'react'
 import type { TimeValue } from './timeUtils'
 
 const ITEM = 48
-const ROWS = 5
+const HEIGHT_QUERY = '(max-height: 720px)'
 
 const HOURS = Array.from({ length: 12 }, (_, index) => String(index + 1))
 const MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'))
 const PERIODS = ['AM', 'PM']
+
+function useWheelRows() {
+  const [short, setShort] = useState(
+    () => typeof window.matchMedia === 'function' && window.matchMedia(HEIGHT_QUERY).matches,
+  )
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(HEIGHT_QUERY)
+    const update = () => setShort(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  return short ? 3 : 5
+}
 
 const css = `
 .tw-wheel { scrollbar-width: none; -ms-overflow-style: none; }
@@ -74,6 +90,7 @@ function Wheel({
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  const rows = useWheelRows()
   const count = items.length
   const list = loop ? [...items, ...items, ...items] : items
   const base = loop ? count : 0
@@ -161,10 +178,10 @@ function Wheel({
       }}
       style={{
         flex: 1,
-        height: ITEM * ROWS,
+        height: ITEM * rows,
         overflowY: 'scroll',
         scrollSnapType: 'y mandatory',
-        paddingBlock: ITEM * Math.floor(ROWS / 2),
+        paddingBlock: ITEM * Math.floor(rows / 2),
         overscrollBehavior: 'contain',
         outline: 'none',
         maskImage:

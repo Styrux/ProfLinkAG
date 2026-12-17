@@ -111,7 +111,7 @@ export function CreateAccountForm({ onCreated }: { onCreated: () => void }) {
 
   return (
     <form noValidate onSubmit={handleSubmit} style={{ display: 'contents' }}>
-      <div className="signup-body">
+      <div className="modal-body signup-body">
         <div className="form-grid">
           <div className="field full">
             <label htmlFor="full-name">Full name</label>
@@ -296,7 +296,7 @@ export function CreateAccountForm({ onCreated }: { onCreated: () => void }) {
         </div>
       </div>
 
-      <div className="signup-foot">
+      <div className="modal-foot signup-foot">
         <button type="submit" disabled={isSubmitting}>
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </button>

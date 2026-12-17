@@ -1,60 +1,14 @@
-.signup-panel {
-  width: min(560px, 100%);
-  max-height: calc(100vh - 32px);
-  display: flex;
-  flex-direction: column;
-  background: #fff;
-  border-radius: 24px;
-  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.28);
-}
-
-.signup-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  padding: 24px 28px 8px;
-  background: #fff;
-  border-radius: 24px 24px 0 0;
-}
-
-.signup-head h2 {
+.signup-panel .modal-head h2 {
   margin: 0 0 4px;
   font-size: 20px;
   font-weight: 700;
   color: #0f172a;
 }
 
-.signup-head p {
+.signup-panel .modal-head p {
   margin: 0;
   font-size: 14px;
   color: #64748b;
-}
-
-.signup-close {
-  position: absolute;
-  top: 16px;
-  right: 18px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: #475569;
-  cursor: pointer;
-}
-
-.signup-close:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-.signup-body {
-  flex: 1;
-  min-height: 0;
-  padding: 16px 28px 8px;
-  overflow-y: auto;
 }
 
 .form-grid {
@@ -137,8 +91,7 @@
   color: #800000;
 }
 
-.field .eye:focus-visible,
-.signup-close:focus-visible {
+.field .eye:focus-visible {
   outline: 2px solid #800000;
   outline-offset: 2px;
 }
@@ -172,17 +125,7 @@
   text-transform: uppercase;
 }
 
-.signup-foot {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding: 16px 28px 24px;
-  background: #fff;
-  border-top: 1px solid #f1f5f9;
-  border-radius: 0 0 24px 24px;
-}
-
-.signup-foot button[type='submit'] {
+.signup-panel .modal-foot button[type='submit'] {
   width: 100%;
   height: 46px;
   border: none;
@@ -195,23 +138,16 @@
   box-shadow: 0 6px 14px rgba(128, 0, 0, 0.28);
 }
 
-.signup-foot button[type='submit']:hover:not(:disabled) {
+.signup-panel .modal-foot button[type='submit']:hover:not(:disabled) {
   background: #690000;
 }
 
-.signup-foot button[type='submit']:disabled {
+.signup-panel .modal-foot button[type='submit']:disabled {
   opacity: 0.6;
   cursor: default;
 }
 
 @media (max-width: 520px) {
-  .signup-head,
-  .signup-body,
-  .signup-foot {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
-
   .form-grid {
     grid-template-columns: 1fr;
   }

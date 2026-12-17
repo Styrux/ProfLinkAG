@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react'
-import { ArrowLeft, Send } from 'lucide-react'
+import { ArrowLeft, Send, X } from 'lucide-react'
 
 import { useToast } from '../../components/toastContext'
 import { getSupabaseClient } from '../../lib/supabase'
@@ -483,39 +483,58 @@ export default function MessagesFeature({ user }: { user: AppUser }) {
       </section>
 
       {recipientPickerOpen ? (
-        <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+        <div className="popup-backdrop">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-message-title"
-            className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+            className="popup-panel modal-panel"
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                setRecipientPickerOpen(false)
+              }
+            }}
           >
-            <h2 id="new-message-title" className="text-xl font-semibold text-slate-900">
-              New message
-            </h2>
-            <label className="mt-4 block">
-              <span className="block text-sm font-medium text-slate-700">Recipient</span>
-              <select
-                aria-label="Recipient"
-                defaultValue=""
-                onChange={event => {
-                  if (event.target.value) selectRecipient(event.target.value)
-                }}
-                className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-pup-maroon focus:outline-none focus:ring-2 focus:ring-pup-maroon/20"
+            <div className="modal-head">
+              <h2 id="new-message-title" className="text-xl font-semibold text-slate-900">
+                New message
+              </h2>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close"
+                onClick={() => setRecipientPickerOpen(false)}
               >
-                <option value="" disabled>
-                  Select a person
-                </option>
-                {profiles
-                  .filter(profile => profile.id !== user.id)
-                  .map(profile => (
-                    <option key={profile.id} value={profile.id}>
-                      {profile.student_id || profile.id}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <div className="mt-5 flex justify-end">
+                <X aria-hidden="true" size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <label className="block">
+                <span className="block text-sm font-medium text-slate-700">Recipient</span>
+                <select
+                  autoFocus
+                  aria-label="Recipient"
+                  defaultValue=""
+                  onChange={event => {
+                    if (event.target.value) selectRecipient(event.target.value)
+                  }}
+                  className="mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-pup-maroon focus:outline-none focus:ring-2 focus:ring-pup-maroon/20"
+                >
+                  <option value="" disabled>
+                    Select a person
+                  </option>
+                  {profiles
+                    .filter(profile => profile.id !== user.id)
+                    .map(profile => (
+                      <option key={profile.id} value={profile.id}>
+                        {profile.student_id || profile.id}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
+            <div className="modal-foot">
               <button
                 type="button"
                 onClick={() => setRecipientPickerOpen(false)}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Check, Plus } from 'lucide-react'
+import { Check, Plus, X } from 'lucide-react'
 
 import { fetchDepartments, fetchProfessors } from '../../api/professors'
 import { useToast } from '../../components/toastContext'
@@ -146,7 +146,7 @@ function AddToScheduleDialog({
 
   return (
     <div
-      className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+      className="popup-backdrop"
       onMouseDown={event => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -155,23 +155,35 @@ function AddToScheduleDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-professor-title"
-        className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+        className="popup-panel modal-panel"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            onClose()
+          }
+        }}
       >
-        <h2 id="add-professor-title" className="text-xl font-semibold text-slate-900">
-          Add professor to your schedule?
-        </h2>
-        <p className="mt-2 text-sm text-slate-600">{professor.name}</p>
-        <p className="mt-1 text-xs text-stone-500">
-          This creates a personal weekly reminder saved to your account.
-        </p>
+        <div className="modal-head">
+          <h2 id="add-professor-title" className="text-xl font-semibold text-slate-900">
+            {professor.name}
+          </h2>
+          <p className="mt-1 text-xs text-stone-500">
+            This creates a personal weekly reminder saved to your account.
+          </p>
+          <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
+            <X aria-hidden="true" size={20} />
+          </button>
+        </div>
 
-        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+        <form className="contents" onSubmit={handleSubmit}>
+          <div className="modal-body grid gap-4">
           <label className="block">
             <span className="block text-sm font-medium text-slate-700">Subject code</span>
             <input
               type="text"
               name="subjectCode"
               required
+              autoFocus
               value={subjectCode}
               onChange={event => setSubjectCode(event.target.value)}
               className="mt-1 block w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-[#800000] focus:outline-none focus:ring-2 focus:ring-pup-maroon/20"
@@ -220,7 +232,7 @@ function AddToScheduleDialog({
             </div>
           </fieldset>
 
-          <div className="flex gap-3">
+          <div className="time-grid">
             <label className="min-w-0 flex-1">
               <span className="mb-1.5 block text-sm font-medium text-slate-700">Starts</span>
               <TimeWheel value={startTime} onChange={setStartTime} label="Start" />
@@ -260,8 +272,8 @@ function AddToScheduleDialog({
               })}
             </div>
           </fieldset>
-
-          <div className="flex justify-end gap-2 pt-2">
+          </div>
+          <div className="modal-foot">
             <button
               type="button"
               onClick={onClose}

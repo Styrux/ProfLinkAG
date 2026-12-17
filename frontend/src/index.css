@@ -48,6 +48,7 @@
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
 }
 
 @keyframes landing-reveal {
@@ -89,6 +90,119 @@ html {
 
 .popup-backdrop {
   animation: popup-fade 180ms ease-out both;
+}
+
+body:has(.popup-backdrop) {
+  overflow: hidden;
+}
+
+.popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(8px, env(safe-area-inset-top)) 12px max(8px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.modal-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(34rem, 100%);
+  max-height: calc(100vh - 1rem);
+  max-height: calc(100dvh - 1rem);
+  margin: auto;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.28);
+}
+
+.modal-head {
+  position: relative;
+  flex: none;
+  padding: 1rem 3.25rem 0.75rem 1.5rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.modal-head .modal-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+}
+
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1.5rem;
+  scroll-padding-block: 1rem;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.modal-body :is(input, select, textarea, button, [tabindex]):focus {
+  scroll-margin-block: 1rem;
+}
+
+.modal-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1.5rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  background: #fff;
+}
+
+.time-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 1rem;
+}
+
+.modal-body input,
+.modal-body select,
+.modal-body textarea {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.modal-close {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+}
+
+.modal-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.modal-close:focus-visible {
+  outline: 2px solid #800000;
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .modal-head,
+  .modal-body,
+  .modal-foot {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 
 import { useToast } from '../../components/toastContext'
 import { useAuth } from '../../hooks/useAuth'
@@ -87,25 +88,38 @@ function AddCalendarItemDialog({
   }
 
   return createPortal(
-    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+    <div className="popup-backdrop backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-calendar-item-title"
-        className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+        className="popup-panel modal-panel"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            onClose()
+          }
+        }}
       >
-        <h2 id="add-calendar-item-title" className="text-xl font-semibold text-slate-900">
-          Add to {formatSelectedDate(date)}
-        </h2>
-        <p className="mt-1 text-xs text-stone-500">
-          Personal entries are saved to your account. Entries created by an administrator are
-          shared with everyone.
-        </p>
+        <div className="modal-head">
+          <h2 id="add-calendar-item-title" className="text-xl font-semibold text-slate-900">
+            Add to {formatSelectedDate(date)}
+          </h2>
+          <p className="mt-1 text-xs text-stone-500">
+            Personal entries are saved to your account. Entries created by an administrator are
+            shared with everyone.
+          </p>
+          <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
+            <X aria-hidden="true" size={20} />
+          </button>
+        </div>
 
-        <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+        <form className="contents" onSubmit={handleSubmit}>
+          <div className="modal-body grid gap-4">
           <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
             Entry type
             <select
+              autoFocus
               value={category}
               onChange={event => setCategory(event.target.value as 'class' | 'university')}
               className="h-10 rounded-md border border-stone-300 bg-white px-3 outline-none focus:border-pup-maroon"
@@ -128,7 +142,7 @@ function AddCalendarItemDialog({
             />
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="time-grid">
             <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
               Starts
               <input
@@ -178,8 +192,8 @@ function AddCalendarItemDialog({
               </div>
             </fieldset>
           ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
+          </div>
+          <div className="modal-foot">
             <button
               type="button"
               onClick={onClose}

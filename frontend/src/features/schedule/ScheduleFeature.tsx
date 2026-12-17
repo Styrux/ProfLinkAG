@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Trash2 } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 
 import { useToast } from '../../components/toastContext'
 import { useAuth } from '../../hooks/useAuth'
@@ -127,25 +127,38 @@ function RemoveScheduleDialog({
   })
 
   return createPortal(
-    <div className="popup-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+    <div className="popup-backdrop backdrop-blur-sm">
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="remove-class-title"
-        className="popup-panel w-full max-w-md rounded-xl bg-white p-6 shadow-2xl"
+        className="popup-panel modal-panel"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            onClose()
+          }
+        }}
       >
-        <h2 id="remove-class-title" className="text-xl font-semibold text-slate-900">
-          Remove this class?
-        </h2>
-        <p className="mt-2 text-sm text-slate-700">{toTitleCase(classEntry.professorName)}</p>
-        <p className="mt-1 text-xs text-stone-500">
-          {formattedDate} · {classEntry.startTime}–{classEntry.endTime}
-        </p>
-        <p className="mt-3 text-sm text-stone-600">
-          Choose whether to skip this week’s class or remove the recurring class for the rest of the
-          academic year.
-        </p>
-        <div className="mt-6 flex flex-col gap-2">
+        <div className="modal-head">
+          <h2 id="remove-class-title" className="text-xl font-semibold text-slate-900">
+            Remove this class?
+          </h2>
+          <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
+            <X aria-hidden="true" size={20} />
+          </button>
+        </div>
+        <div className="modal-body">
+          <p className="text-sm text-slate-700">{toTitleCase(classEntry.professorName)}</p>
+          <p className="mt-1 text-xs text-stone-500">
+            {formattedDate} · {classEntry.startTime}–{classEntry.endTime}
+          </p>
+          <p className="mt-3 text-sm text-stone-600">
+            Choose whether to skip this week’s class or remove the recurring class for the rest of
+            the academic year.
+          </p>
+        </div>
+        <div className="modal-foot">
           <button
             type="button"
             onClick={onRemoveThisWeek}

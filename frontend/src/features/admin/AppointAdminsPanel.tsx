@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
+import { X } from 'lucide-react'
 
 import { Button, Input } from '../../components'
 import { useToast } from '../../components/toastContext'
@@ -280,7 +281,7 @@ export function AppointAdminsPanel({ colleges }: { colleges: College[] }) {
 
       {selectedAdmin ? (
         <div
-          className="popup-backdrop fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm"
+          className="popup-backdrop"
           onClick={event => {
             if (event.target === event.currentTarget) setSelectedAdmin(null)
           }}
@@ -290,16 +291,28 @@ export function AppointAdminsPanel({ colleges }: { colleges: College[] }) {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="revoke-admin-title"
-            className="popup-panel w-full max-w-[420px] rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_rgba(15,23,42,0.24)]"
+            className="popup-panel modal-panel"
           >
-            <h2 id="revoke-admin-title" className="text-base font-semibold text-slate-900">
-              Revoke admin access?
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              {selectedAdmin.fullName || 'No name on file'} ({selectedAdmin.studentId}) will become
-              a regular user.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="modal-head">
+              <h2 id="revoke-admin-title" className="text-base font-semibold text-slate-900">
+                Revoke admin access?
+              </h2>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close"
+                onClick={() => setSelectedAdmin(null)}
+              >
+                <X aria-hidden="true" size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p className="text-sm text-slate-600">
+                {selectedAdmin.fullName || 'No name on file'} ({selectedAdmin.studentId}) will
+                become a regular user.
+              </p>
+            </div>
+            <div className="modal-foot">
               <Button
                 type="button"
                 variant="secondary"
