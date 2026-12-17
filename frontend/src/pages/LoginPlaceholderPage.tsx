@@ -6,7 +6,9 @@ export function LoginPlaceholderPage({ title }: { title: string }) {
       <section className="app-glass-panel w-full max-w-[660px] overflow-hidden">
         <header className="bg-[#900008] px-7 py-5 text-[#f7f3e7] sm:px-12">
           <h1 className="text-[30px] font-black leading-none tracking-tight">ProfLink</h1>
-          <p className="mt-1 text-sm sm:text-base">Professor Directory and Scheduling System</p>
+          <p className="mt-1 text-sm sm:text-base">
+            Centralized Professor Directory and Schedule Builder System
+          </p>
         </header>
         <div className="px-7 py-10 sm:px-12 sm:py-14">
           <h2 className="text-xl font-semibold text-slate-900">{title}</h2>

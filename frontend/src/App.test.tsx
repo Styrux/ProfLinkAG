@@ -79,7 +79,7 @@ describe('App', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'ProfLink', level: 1 })).toBeInTheDocument()
-    expect(screen.getByText('Centralized Professor Directory and Scheduling System')).toBeInTheDocument()
+    expect(screen.getByText('Centralized Professor Directory and Schedule Builder System')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /ProfLink's yellow star mascot/ })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Login' }))

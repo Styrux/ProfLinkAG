@@ -91,7 +91,7 @@ export function LandingPage() {
                 <span className="text-[#F5B301]">Link</span>
               </h1>
               <p className="mt-1 text-sm font-semibold leading-snug text-pup-maroon sm:text-base">
-                Centralized Professor Directory and Scheduling System
+                Centralized Professor Directory and Schedule Builder System
               </p>
               <p className="mt-5 w-full max-w-[68ch] text-[15px] leading-[1.65] text-slate-700 sm:text-base">
                 Having trouble finding your professor? Adjustment period is ending and still have no
