@@ -42,7 +42,7 @@ const emptyProfessor: ProfessorForm = {
 export function AdminPage() {
   const queryClient = useQueryClient()
   const { notify } = useToast()
-  const { isDeveloper } = useAuth()
+  const { isDeveloper: isDev } = useAuth()
   const [form, setForm] = useState(emptyProfessor)
   const { data: colleges = [], error: collegesError } = useQuery({
     queryKey: ['colleges'],
@@ -212,11 +212,13 @@ export function AdminPage() {
   return (
     <>
       <AdminPanel
-        addForm={addForm}
-        removeForm={removeForm}
-        inviteCodesForm={<InviteCodesPanel />}
-        appointAdminsForm={<AppointAdminsPanel colleges={colleges} />}
-        isDeveloper={isDeveloper}
+        forms={{
+          add: addForm,
+          remove: removeForm,
+          codes: <InviteCodesPanel />,
+          admins: <AppointAdminsPanel colleges={colleges} />,
+        }}
+        isDev={isDev}
       />
 
     </>

@@ -8,6 +8,7 @@ import type { UserRole } from '../types/auth'
 
 type AuthContextValue = {
   user: AppUser | null
+  supabaseUser: Session['user'] | null
   isAuthenticated: boolean
   isDeveloper: boolean
   isLoading: boolean
@@ -18,6 +19,7 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
+  supabaseUser: null,
   isAuthenticated: false,
   isDeveloper: false,
   isLoading: true,
@@ -108,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        supabaseUser: session?.user ?? null,
         isAuthenticated: user !== null,
         isDeveloper,
         isLoading,

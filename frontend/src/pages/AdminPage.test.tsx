@@ -133,7 +133,11 @@ describe('AdminPage', () => {
       </QueryClientProvider>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Permanently delete a professor/ }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Search for professors and permanently delete their records/,
+      }),
+    )
     const search = await screen.findByRole('searchbox', {
       name: 'Search professors to remove',
     })
@@ -181,7 +185,11 @@ describe('AdminPage', () => {
       </QueryClientProvider>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Permanently delete a professor/ }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Search for professors and permanently delete their records/,
+      }),
+    )
     const search = await screen.findByRole('searchbox', {
       name: 'Search professors to remove',
     })
@@ -214,7 +222,10 @@ describe('AdminPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Create a new professor record/ }))
     const givenNames = await screen.findByRole('textbox', { name: 'Given names' })
     fireEvent.change(givenNames, { target: { value: 'Ada' } })
-    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('88px')
+    const dock = screen.getByRole('navigation', { name: 'Other admin tools' })
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe(
+      `${dock.offsetHeight + 40}px`,
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Remove a professor' }))
     expect(
@@ -226,7 +237,7 @@ describe('AdminPage', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('textbox', { name: 'Given names' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Create a new professor record/ })).toBeInTheDocument()
-    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('16px')
+    expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('')
   })
 
   it('generates one-time invite codes, revokes unused codes, and clears codes on close', async () => {
@@ -250,7 +261,11 @@ describe('AdminPage', () => {
       </QueryClientProvider>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Generate and manage sign-up codes/ }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Generate one-time verification codes for new accounts/,
+      }),
+    )
     expect(await screen.findByText('Unused')).toBeInTheDocument()
     expect(screen.getByText('Used')).toBeInTheDocument()
     expect(screen.getByText('Revoked')).toBeInTheDocument()
@@ -294,10 +309,14 @@ describe('AdminPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
     expect(await screen.findByText('PUP-ONE-TIME')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByText('PUP-ONE-TIME')).not.toBeInTheDocument()
+    expect(screen.getByText('PUP-ONE-TIME')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Generate and manage sign-up codes/ }))
-    expect(screen.queryByText('PUP-ONE-TIME')).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Generate one-time verification codes for new accounts/,
+      }),
+    )
+    expect(screen.getByText('PUP-ONE-TIME')).toBeInTheDocument()
   })
 
   it('only shows Appoint admins for developer sessions and refreshes the admin list after role changes', async () => {

@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import type { FocusEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useToast } from '../components/toastContext'
 import { SignOutDialog } from '../components/SignOutDialog'
+import { ProfileBox } from '../components/ProfileBox'
 import { useAuth } from '../hooks/useAuth'
 import { getSupabaseClient } from '../lib/supabase'
 
@@ -71,15 +72,43 @@ function NavIcon({ name }: { name: NavIconName }) {
 }
 
 export function MainLayout() {
-  const { user, signOut } = useAuth()
+  const { user, supabaseUser, signOut } = useAuth()
   const { notify } = useToast()
   const location = useLocation()
+  const [isDesktopSidebar, setIsDesktopSidebar] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 768px)').matches,
+  )
+  const [sidebarExpanded, setSidebarExpanded] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false)
+  const sidebarCollapsed = isDesktopSidebar && !sidebarExpanded
   const navItems = [
     ...baseNavItems,
     ...(user?.role === 'admin' ? [{ to: '/admin', label: 'Admin', icon: 'admin' as const }] : []),
   ]
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mediaQuery = window.matchMedia('(min-width: 768px)')
+    const updateViewport = () => {
+      setIsDesktopSidebar(mediaQuery.matches)
+      setSidebarExpanded(false)
+    }
+    mediaQuery.addEventListener('change', updateViewport)
+    return () => mediaQuery.removeEventListener('change', updateViewport)
+  }, [])
+
+  function handleSidebarBlur(event: FocusEvent<HTMLElement>) {
+    if (
+      !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+      !event.currentTarget.matches(':hover')
+    ) {
+      setSidebarExpanded(false)
+    }
+  }
 
   async function handleSignOut() {
     try {
@@ -167,7 +196,17 @@ export function MainLayout() {
 
   return (
     <div className="app-page-background min-h-screen text-slate-900 md:flex">
-      <aside className="group flex w-full shrink-0 flex-col border-b border-[#e7e5d8] bg-[#f2f2e8] px-4 py-4 md:fixed md:inset-y-0 md:left-0 md:z-30 md:h-screen md:w-[60px] md:overflow-hidden md:border-b-0 md:border-r md:px-2 md:transition-[width] md:duration-300 md:ease-in-out md:hover:w-52 md:focus-within:w-52">
+      <aside
+        onMouseEnter={() => setSidebarExpanded(true)}
+        onMouseLeave={event => {
+          if (!event.currentTarget.contains(document.activeElement)) {
+            setSidebarExpanded(false)
+          }
+        }}
+        onFocusCapture={() => setSidebarExpanded(true)}
+        onBlurCapture={handleSidebarBlur}
+        className="group flex w-full shrink-0 flex-col border-b border-[#e7e5d8] bg-[#f2f2e8] px-4 py-4 md:fixed md:inset-y-0 md:left-0 md:z-30 md:h-screen md:w-[60px] md:overflow-hidden md:border-b-0 md:border-r md:px-2 md:transition-[width] md:duration-300 md:ease-in-out md:hover:w-52 md:focus-within:w-52"
+      >
         <NavLink
           to="/directory"
           aria-label="ProfLink home"
@@ -212,31 +251,34 @@ export function MainLayout() {
           ))}
         </nav>
 
-        <button
-          type="button"
-          onClick={() => setShowSignOutConfirm(true)}
-          aria-label="Sign out"
-          className="mt-4 flex shrink-0 items-center gap-2 rounded-md bg-pup-maroon px-2.5 py-2 text-[12px] font-medium text-white shadow-sm transition-colors hover:bg-[#690000] md:mt-auto md:h-10 md:w-full md:justify-start md:px-2.5"
-        >
-          <span
-            aria-hidden="true"
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white"
+        <div className="sidebar-footer mt-4 md:mt-auto">
+          <ProfileBox user={supabaseUser} collapsed={sidebarCollapsed} />
+          <button
+            type="button"
+            onClick={() => setShowSignOutConfirm(true)}
+            aria-label="Sign out"
+            className="flex shrink-0 items-center gap-2 rounded-md bg-pup-maroon px-2.5 py-2 text-[12px] font-medium text-white shadow-sm transition-colors hover:bg-[#690000] md:h-10 md:w-full md:justify-start md:px-2.5"
           >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
+            <span
+              aria-hidden="true"
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-white"
             >
-              <circle cx="12" cy="8" r="3" />
-              <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
-            </svg>
-          </span>
-          <span className="md:max-w-0 md:overflow-hidden md:whitespace-nowrap md:opacity-0 md:transition-[max-width,opacity] md:duration-300 md:ease-in-out md:group-hover:max-w-40 md:group-hover:opacity-100 md:group-focus-within:max-w-40 md:group-focus-within:opacity-100">
-            Sign out
-          </span>
-        </button>
+              <svg
+                viewBox="0 0 24 24"
+                className="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <circle cx="12" cy="8" r="3" />
+                <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+              </svg>
+            </span>
+            <span className="md:max-w-0 md:overflow-hidden md:whitespace-nowrap md:opacity-0 md:transition-[max-width,opacity] md:duration-300 md:ease-in-out md:group-hover:max-w-40 md:group-hover:opacity-100 md:group-focus-within:max-w-40 md:group-focus-within:opacity-100">
+              Sign out
+            </span>
+          </button>
+        </div>
 
         <SignOutDialog
           open={showSignOutConfirm}

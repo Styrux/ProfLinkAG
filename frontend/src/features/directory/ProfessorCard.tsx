@@ -157,7 +157,11 @@ export function ProfessorCard({
           ) : null}
         </span>
       </span>
-      {action ? <div className="card-action">{action}</div> : null}
+      {action ? (
+        <div className={compact ? 'card-action' : 'card-action card-action--schedule'}>
+          {action}
+        </div>
+      ) : null}
     </article>
   )
 }

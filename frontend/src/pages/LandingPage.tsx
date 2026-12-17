@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 
 import { CreateAccountForm } from './CreateAccountForm'
 import { LoginForm } from './LoginForm'
+import './signup.css'
 
 function shouldOpenLogin(state: unknown) {
   return (
@@ -139,37 +140,42 @@ export function LandingPage() {
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            aria-labelledby={activeDialog === 'login' ? 'login-title' : 'create-account-title'}
+            aria-labelledby={activeDialog === 'login' ? 'login-title' : 'signup-title'}
             onKeyDown={handleDialogKeyDown}
-            className="popup-panel max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_rgba(15,23,42,0.24)] sm:p-8"
+            className={
+              activeDialog === 'create'
+                ? 'signup-panel popup-panel'
+                : 'popup-panel max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_rgba(15,23,42,0.24)] sm:p-8'
+            }
           >
-            <div className="mb-6 flex items-start justify-between gap-4">
-              <div>
-                {activeDialog === 'create' ? (
-                  <>
-                    <h2
-                      id="create-account-title"
-                      className="mt-1 text-lg font-semibold text-slate-900"
-                    >
-                      Create account
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Enter the code from your admin
-                    </p>
-                  </>
-                ) : (
-                  <p className="mt-1 text-sm text-slate-600">Sign in to continue</p>
-                )}
+            {activeDialog === 'create' ? (
+              <div className="signup-head">
+                <h2 id="signup-title">Create account</h2>
+                <p>Enter the code from your admin</p>
+                <button
+                  type="button"
+                  aria-label="Close create account"
+                  onClick={closeDialog}
+                  className="signup-close"
+                >
+                  <X aria-hidden="true" size={20} />
+                </button>
               </div>
-              <button
-                type="button"
-                aria-label={activeDialog === 'login' ? 'Close login' : 'Close create account'}
-                onClick={closeDialog}
-                className="-mr-2 -mt-2 grid h-10 w-10 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pup-maroon"
-              >
-                <X aria-hidden="true" size={20} />
-              </button>
-            </div>
+            ) : (
+              <div className="mb-6 flex items-start justify-between gap-4">
+                <p className="mt-1 text-sm text-slate-600">
+                  Sign in to continue
+                </p>
+                <button
+                  type="button"
+                  aria-label="Close login"
+                  onClick={closeDialog}
+                  className="-mr-2 -mt-2 grid h-10 w-10 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pup-maroon"
+                >
+                  <X aria-hidden="true" size={20} />
+                </button>
+              </div>
+            )}
             {activeDialog === 'login' ? (
               <LoginForm autoFocusStudentId />
             ) : (

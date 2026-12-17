@@ -176,6 +176,22 @@ html {
     background: rgba(255, 255, 255, 0.9);
 }
 
+.prof-card {
+  position: relative;
+}
+
+.prof-card .card-action--schedule {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1;
+  margin: 0;
+}
+
+.prof-card:has(.card-action--schedule) {
+  padding-bottom: 52px;
+}
+
 .landing-glass-panel {
   position: relative;
   isolation: isolate;
