@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 import { ToastProvider } from '../components/Toast'
-import { ResetPasswordPage } from './ResetPasswordPage'
+import { ResetPassword } from './ResetPassword'
 
 type RecoveryListener = (event: string) => void
 
 const supabaseMock = vi.hoisted(() => ({
+  exchangeCodeForSession: vi.fn(),
+  getSession: vi.fn(),
   onAuthStateChange: vi.fn(),
   signOut: vi.fn(),
   updateUser: vi.fn(),
@@ -16,6 +18,8 @@ let recoveryListener: RecoveryListener | undefined
 vi.mock('../lib/supabase', () => ({
   getSupabaseClient: () => ({
     auth: {
+      exchangeCodeForSession: supabaseMock.exchangeCodeForSession,
+      getSession: supabaseMock.getSession,
       onAuthStateChange: supabaseMock.onAuthStateChange,
       signOut: supabaseMock.signOut,
       updateUser: supabaseMock.updateUser,
@@ -26,6 +30,8 @@ vi.mock('../lib/supabase', () => ({
 describe('ResetPasswordPage', () => {
   beforeEach(() => {
     recoveryListener = undefined
+    supabaseMock.exchangeCodeForSession.mockResolvedValue({ error: null })
+    supabaseMock.getSession.mockResolvedValue({ data: { session: null }, error: null })
     supabaseMock.onAuthStateChange.mockImplementation((listener: RecoveryListener) => {
       recoveryListener = listener
       return { data: { subscription: { unsubscribe: vi.fn() } } }
@@ -39,7 +45,7 @@ describe('ResetPasswordPage', () => {
       <ToastProvider>
         <MemoryRouter initialEntries={['/reset-password']}>
           <Routes>
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/" element={<p>Login page</p>} />
           </Routes>
         </MemoryRouter>

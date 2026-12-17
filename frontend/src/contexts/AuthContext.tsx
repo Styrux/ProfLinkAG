@@ -9,6 +9,7 @@ import type { UserRole } from '../types/auth'
 type AuthContextValue = {
   user: AppUser | null
   isAuthenticated: boolean
+  isDeveloper: boolean
   isLoading: boolean
   authError: string | null
   signIn: (studentId: string, password: string) => Promise<UserRole>
@@ -18,6 +19,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   isAuthenticated: false,
+  isDeveloper: false,
   isLoading: true,
   authError: null,
   signIn: async () => {
@@ -62,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     role === 'admin' || role === 'user'
       ? { id: session.user.id, email: session.user.email ?? '', role }
       : null
+  const isDeveloper = session?.user.app_metadata?.dev === true
 
   async function signIn(studentId: string, password: string): Promise<UserRole> {
     const supabase = getSupabaseClient()
@@ -106,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         isAuthenticated: user !== null,
+        isDeveloper,
         isLoading,
         authError,
         signIn,

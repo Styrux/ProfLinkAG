@@ -15,10 +15,12 @@ vi.mock('./contexts/AuthContext', () => ({ useAuth: () => authMock }))
 vi.mock('./lib/supabase', () => ({
   getSupabaseClient: () => ({
     auth: {
+      exchangeCodeForSession: async () => ({ error: null }),
       getSession: async () => ({
         data: { session: { access_token: 'test-access-token' } },
         error: null,
       }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
     },
     from: () => {
       const query = {
@@ -114,6 +116,20 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { name: 'Log into ProfLink!' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Student ID' })).toBeRequired()
+  })
+
+  it('keeps the password-reset route public for unauthenticated users', async () => {
+    authMock.isAuthenticated = false
+    window.history.replaceState({}, '', '/reset-password')
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Set a new password' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ProfLink', level: 1 })).not.toBeInTheDocument()
   })
 
   it('routes legacy /login URLs to the landing page', () => {

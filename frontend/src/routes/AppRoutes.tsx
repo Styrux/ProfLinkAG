@@ -8,7 +8,7 @@ import { LoginPlaceholderPage } from '../pages/LoginPlaceholderPage'
 import { LandingPage } from '../pages/LandingPage'
 import { MessagesPage } from '../pages/MessagesPage'
 import { OfficesPage } from '../pages/OfficesPage'
-import { ResetPasswordPage } from '../pages/ResetPasswordPage'
+import { ResetPassword } from '../pages/ResetPassword'
 import { SchedulePage } from '../pages/SchedulePage'
 import { ProtectedRoute } from './ProtectedRoute'
 
@@ -17,7 +17,7 @@ export function AppRoutes() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route
           path="/privacy-terms"
           element={<LoginPlaceholderPage title="Privacy Statement & Terms and Condition" />}

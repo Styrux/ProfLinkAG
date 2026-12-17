@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { Button, Input } from '../components'
 import { useToast } from '../components/toastContext'
+import { useAuth } from '../hooks/useAuth'
 import { AdminPanel } from './AdminPanel'
+import { AppointAdminsPanel } from '../features/admin/AppointAdminsPanel'
 import { InviteCodesPanel } from '../features/admin/InviteCodesPanel'
 import { RemoveProfessor } from './RemoveProfessor'
 import {
@@ -40,6 +42,7 @@ const emptyProfessor: ProfessorForm = {
 export function AdminPage() {
   const queryClient = useQueryClient()
   const { notify } = useToast()
+  const { isDeveloper } = useAuth()
   const [form, setForm] = useState(emptyProfessor)
   const { data: colleges = [], error: collegesError } = useQuery({
     queryKey: ['colleges'],
@@ -212,6 +215,8 @@ export function AdminPage() {
         addForm={addForm}
         removeForm={removeForm}
         inviteCodesForm={<InviteCodesPanel />}
+        appointAdminsForm={<AppointAdminsPanel colleges={colleges} />}
+        isDeveloper={isDeveloper}
       />
 
     </>

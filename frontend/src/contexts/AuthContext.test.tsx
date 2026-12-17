@@ -24,7 +24,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 
 function SignInTester() {
-  const { signIn } = useAuth()
+  const { isDeveloper, signIn } = useAuth()
   const [result, setResult] = useState('')
 
   return (
@@ -40,6 +40,7 @@ function SignInTester() {
         Sign in
       </button>
       <p role="status">{result}</p>
+      <p>Developer session: {isDeveloper ? 'yes' : 'no'}</p>
     </>
   )
 }
@@ -56,8 +57,12 @@ describe('AuthProvider sign-in', () => {
     })
     supabaseMock.setSession.mockReset().mockResolvedValue({
       data: {
-        session: { access_token: 'access-token', refresh_token: 'refresh-token' },
-        user: { app_metadata: { role: 'admin' } },
+        session: {
+          access_token: 'access-token',
+          refresh_token: 'refresh-token',
+          user: { app_metadata: { role: 'admin', dev: true } },
+        },
+        user: { app_metadata: { role: 'admin', dev: true } },
       },
       error: null,
     })
@@ -65,11 +70,20 @@ describe('AuthProvider sign-in', () => {
   })
 
   it('uses auth-api and establishes the returned Supabase session', async () => {
+    supabaseMock.getSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: { app_metadata: { role: 'admin', dev: true } },
+        },
+      },
+      error: null,
+    })
     render(
       <AuthProvider>
         <SignInTester />
       </AuthProvider>,
     )
+    expect(await screen.findByText('Developer session: yes')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent('admin')

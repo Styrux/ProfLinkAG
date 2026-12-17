@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, KeyRound, UserMinus, UserPlus, X } from 'lucide-react'
+import { ChevronRight, KeyRound, ShieldCheck, UserMinus, UserPlus, X } from 'lucide-react'
 
 import './admin.css'
 
-type Mode = 'add' | 'remove' | 'invite'
+type Mode = 'add' | 'remove' | 'invite' | 'appoint'
 
 const OPTIONS = {
   add: {
@@ -25,20 +25,34 @@ const OPTIONS = {
     description: 'Create one-time sign-up codes and revoke unused codes.',
     Icon: KeyRound,
   },
+  appoint: {
+    title: 'Appoint admins',
+    blurb: 'Grant admin access to eligible accounts.',
+    description: 'Choose a Student ID and optional college for the admin account.',
+    Icon: ShieldCheck,
+  },
 } as const
 
 export function AdminPanel({
   addForm,
   removeForm,
   inviteCodesForm,
+  appointAdminsForm,
+  isDeveloper,
 }: {
   addForm: ReactNode
   removeForm: ReactNode
   inviteCodesForm: ReactNode
+  appointAdminsForm: ReactNode
+  isDeveloper: boolean
 }) {
   const [mode, setMode] = useState<Mode | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const other: Mode | null = mode === 'add' ? 'remove' : mode ? 'add' : null
+  const activeMode = mode === 'appoint' && !isDeveloper ? null : mode
+  const visibleModes = (Object.keys(OPTIONS) as Mode[]).filter(
+    key => key !== 'appoint' || isDeveloper,
+  )
+  const other: Mode | null = activeMode === 'add' ? 'remove' : activeMode ? 'add' : null
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -49,21 +63,21 @@ export function AdminPanel({
   }, [])
 
   useEffect(() => {
-    if (mode) headingRef.current?.focus()
-  }, [mode])
+    if (activeMode) headingRef.current?.focus()
+  }, [activeMode])
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--toast-bottom', mode ? '88px' : '16px')
+    document.documentElement.style.setProperty('--toast-bottom', activeMode ? '88px' : '16px')
     return () => {
       document.documentElement.style.removeProperty('--toast-bottom')
     }
-  }, [mode])
+  }, [activeMode])
 
   return (
     <div className="admin-stage">
-      {!mode ? (
+      {!activeMode ? (
         <div className="admin-choices">
-          {(Object.keys(OPTIONS) as Mode[]).map(key => {
+          {visibleModes.map(key => {
             const { title, blurb } = OPTIONS[key]
             return (
               <button
@@ -74,6 +88,7 @@ export function AdminPanel({
               >
                 <span className="text-sm font-semibold uppercase tracking-[0.2em] text-pup-maroon">
                   {key === 'invite' ? <KeyRound size={16} aria-hidden /> : null}
+                  {key === 'appoint' ? <ShieldCheck size={16} aria-hidden /> : null}
                   Administration
                 </span>
                 <span className="mt-2 text-[28px] font-bold text-slate-900">{title}</span>
@@ -89,10 +104,10 @@ export function AdminPanel({
         </div>
       ) : null}
 
-      {(['add', 'remove', 'invite'] as Mode[]).map(key => (
+      {visibleModes.map(key => (
         <section
           key={key}
-          hidden={mode !== key}
+          hidden={activeMode !== key}
           className={`admin-panel app-glass-panel space-y-5${key === 'remove' ? ' admin-panel--wide' : ''}`}
           aria-labelledby={`admin-${key}-title`}
         >
@@ -110,7 +125,7 @@ export function AdminPanel({
             </span>
             <h2
               id={`admin-${key}-title`}
-              ref={mode === key ? headingRef : undefined}
+              ref={activeMode === key ? headingRef : undefined}
               tabIndex={-1}
               className="mt-2 text-[28px] font-bold text-slate-900 outline-none"
             >
@@ -122,9 +137,13 @@ export function AdminPanel({
             ? addForm
             : key === 'remove'
               ? removeForm
-              : mode === 'invite'
-                ? inviteCodesForm
-                : null}
+              : key === 'invite'
+                ? activeMode === 'invite'
+                  ? inviteCodesForm
+                  : null
+                : activeMode === 'appoint'
+                  ? appointAdminsForm
+                  : null}
         </section>
       ))}
 
