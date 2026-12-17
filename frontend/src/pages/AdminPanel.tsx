@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, UserMinus, UserPlus, X } from 'lucide-react'
+import { ChevronRight, KeyRound, UserMinus, UserPlus, X } from 'lucide-react'
 
 import './admin.css'
 
-type Mode = 'add' | 'remove'
+type Mode = 'add' | 'remove' | 'invite'
 
 const OPTIONS = {
   add: {
@@ -19,12 +19,26 @@ const OPTIONS = {
     description: 'Removing a professor permanently deletes their record and contact details.',
     Icon: UserMinus,
   },
+  invite: {
+    title: 'Invite codes',
+    blurb: 'Generate and manage sign-up codes for approved users.',
+    description: 'Create one-time sign-up codes and revoke unused codes.',
+    Icon: KeyRound,
+  },
 } as const
 
-export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; removeForm: ReactNode }) {
+export function AdminPanel({
+  addForm,
+  removeForm,
+  inviteCodesForm,
+}: {
+  addForm: ReactNode
+  removeForm: ReactNode
+  inviteCodesForm: ReactNode
+}) {
   const [mode, setMode] = useState<Mode | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const other: Mode | null = mode === 'add' ? 'remove' : mode === 'remove' ? 'add' : null
+  const other: Mode | null = mode === 'add' ? 'remove' : mode ? 'add' : null
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -59,6 +73,7 @@ export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; remove
                 onClick={() => setMode(key)}
               >
                 <span className="text-sm font-semibold uppercase tracking-[0.2em] text-pup-maroon">
+                  {key === 'invite' ? <KeyRound size={16} aria-hidden /> : null}
                   Administration
                 </span>
                 <span className="mt-2 text-[28px] font-bold text-slate-900">{title}</span>
@@ -74,7 +89,7 @@ export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; remove
         </div>
       ) : null}
 
-      {(['add', 'remove'] as Mode[]).map(key => (
+      {(['add', 'remove', 'invite'] as Mode[]).map(key => (
         <section
           key={key}
           hidden={mode !== key}
@@ -103,7 +118,13 @@ export function AdminPanel({ addForm, removeForm }: { addForm: ReactNode; remove
             </h2>
             <p className="mt-2 text-sm text-slate-600">{OPTIONS[key].description}</p>
           </div>
-          {key === 'add' ? addForm : removeForm}
+          {key === 'add'
+            ? addForm
+            : key === 'remove'
+              ? removeForm
+              : mode === 'invite'
+                ? inviteCodesForm
+                : null}
         </section>
       ))}
 

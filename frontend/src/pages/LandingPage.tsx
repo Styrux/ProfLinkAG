@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { X } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import { AccessRequestForm } from './AccessRequestForm'
+import { CreateAccountForm } from './CreateAccountForm'
 import { LoginForm } from './LoginForm'
 
 function shouldOpenLogin(state: unknown) {
@@ -15,7 +15,7 @@ export function LandingPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const loginRequested = shouldOpenLogin(location.state)
-  const [activeDialog, setActiveDialog] = useState<'login' | 'access' | null>(() =>
+  const [activeDialog, setActiveDialog] = useState<'login' | 'create' | null>(() =>
     loginRequested ? 'login' : null,
   )
   const dialogTrigger = useRef<HTMLButtonElement>(null)
@@ -31,7 +31,7 @@ export function LandingPage() {
   useEffect(() => {
     if (activeDialog) {
       hasOpenedDialog.current = true
-      const inputLabel = activeDialog === 'login' ? 'Student ID' : 'Name'
+      const inputLabel = activeDialog === 'login' ? 'Student ID' : 'Full name'
       dialogRef.current?.querySelector<HTMLInputElement>(`[aria-label="${inputLabel}"]`)?.focus()
     } else if (hasOpenedDialog.current) {
       hasOpenedDialog.current = false
@@ -39,7 +39,7 @@ export function LandingPage() {
     }
   }, [activeDialog])
 
-  function openDialog(dialog: 'login' | 'access', event: MouseEvent<HTMLButtonElement>) {
+  function openDialog(dialog: 'login' | 'create', event: MouseEvent<HTMLButtonElement>) {
     dialogTrigger.current = event.currentTarget
     setActiveDialog(dialog)
   }
@@ -109,10 +109,10 @@ export function LandingPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={event => openDialog('access', event)}
+                  onClick={event => openDialog('create', event)}
                   className="min-h-12 min-w-[170px] rounded-xl border border-pup-maroon/25 bg-white/65 px-6 py-3 text-sm font-bold text-pup-maroon shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-sm transition-[transform,background-color,border-color] hover:-translate-y-0.5 hover:border-pup-maroon/45 hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pup-maroon focus-visible:ring-offset-2 focus-visible:ring-offset-white"
                 >
-                  Ask for Access
+                  Create account
                 </button>
               </div>
             </section>
@@ -139,26 +139,42 @@ export function LandingPage() {
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
-            aria-labelledby={activeDialog === 'login' ? 'login-title' : 'access-request-title'}
+            aria-labelledby={activeDialog === 'login' ? 'login-title' : 'create-account-title'}
             onKeyDown={handleDialogKeyDown}
-            className="popup-panel w-full max-w-[440px] rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_rgba(15,23,42,0.24)] sm:p-8"
+            className="popup-panel max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_rgba(15,23,42,0.24)] sm:p-8"
           >
             <div className="mb-6 flex items-start justify-between gap-4">
               <div>
-                <p className="mt-1 text-sm text-slate-600">
-                  {activeDialog === 'login' ? 'Sign in to continue' : 'Tell us about your request'}
-                </p>
+                {activeDialog === 'create' ? (
+                  <>
+                    <h2
+                      id="create-account-title"
+                      className="mt-1 text-lg font-semibold text-slate-900"
+                    >
+                      Create account
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Enter the code from your admin
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-600">Sign in to continue</p>
+                )}
               </div>
               <button
                 type="button"
-                aria-label={activeDialog === 'login' ? 'Close login' : 'Close access request'}
+                aria-label={activeDialog === 'login' ? 'Close login' : 'Close create account'}
                 onClick={closeDialog}
                 className="-mr-2 -mt-2 grid h-10 w-10 place-items-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pup-maroon"
               >
                 <X aria-hidden="true" size={20} />
               </button>
             </div>
-            {activeDialog === 'login' ? <LoginForm autoFocusStudentId /> : <AccessRequestForm />}
+            {activeDialog === 'login' ? (
+              <LoginForm autoFocusStudentId />
+            ) : (
+              <CreateAccountForm onCreated={() => setActiveDialog('login')} />
+            )}
           </section>
         </div>
       ) : null}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ToastProvider } from '../components/Toast'
@@ -10,15 +10,40 @@ const mocks = vi.hoisted(() => ({
   fetchDepartments: vi.fn(),
   fetchColleges: vi.fn(),
   fetchProfessors: vi.fn(),
+  from: vi.fn(),
+  invoke: vi.fn(),
 }))
 
 vi.mock('../api/professors', () => mocks)
+vi.mock('../lib/supabase', () => ({
+  getSupabaseClient: () => ({
+    from: mocks.from,
+    functions: { invoke: mocks.invoke },
+  }),
+}))
 
 import { AdminPage } from './AdminPage'
+
+const signupCodesQuery = {
+  select: vi.fn(),
+  order: vi.fn(),
+  limit: vi.fn(),
+  update: vi.fn(),
+  eq: vi.fn(),
+  is: vi.fn(),
+}
 
 describe('AdminPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    signupCodesQuery.select.mockReturnValue(signupCodesQuery)
+    signupCodesQuery.order.mockReturnValue(signupCodesQuery)
+    signupCodesQuery.limit.mockResolvedValue({ data: [], error: null })
+    signupCodesQuery.update.mockReturnValue(signupCodesQuery)
+    signupCodesQuery.eq.mockReturnValue(signupCodesQuery)
+    signupCodesQuery.is.mockResolvedValue({ error: null })
+    mocks.from.mockReturnValue(signupCodesQuery)
+    mocks.invoke.mockResolvedValue({ data: { codes: ['PUP-ONE-TIME'] }, error: null })
     mocks.fetchColleges.mockResolvedValue([
       { code: 'CS', name: 'College of Science' },
       { code: 'CE', name: 'College of Engineering' },
@@ -182,5 +207,76 @@ describe('AdminPage', () => {
     expect(screen.queryByRole('textbox', { name: 'Given names' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Create a new professor record/ })).toBeInTheDocument()
     expect(document.documentElement.style.getPropertyValue('--toast-bottom')).toBe('16px')
+  })
+
+  it('generates one-time invite codes, revokes unused codes, and clears codes on close', async () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString()
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString()
+    signupCodesQuery.limit.mockResolvedValue({
+      data: [
+        { id: 'unused', created_at: tomorrow, expires_at: tomorrow, used_at: null, revoked_at: null, note: 'New hires' },
+        { id: 'used', created_at: tomorrow, expires_at: tomorrow, used_at: tomorrow, revoked_at: null, note: null },
+        { id: 'revoked', created_at: tomorrow, expires_at: tomorrow, used_at: null, revoked_at: tomorrow, note: null },
+        { id: 'expired', created_at: yesterday, expires_at: yesterday, used_at: null, revoked_at: null, note: null },
+      ],
+      error: null,
+    })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <AdminPage />
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate and manage sign-up codes/ }))
+    expect(await screen.findByText('Unused')).toBeInTheDocument()
+    expect(screen.getByText('Used')).toBeInTheDocument()
+    expect(screen.getByText('Revoked')).toBeInTheDocument()
+    expect(screen.getByText('Expired')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }))
+    await waitFor(() => {
+      expect(signupCodesQuery.update).toHaveBeenCalledWith({
+        revoked_at: expect.any(String),
+      })
+      expect(signupCodesQuery.eq).toHaveBeenCalledWith('id', 'unused')
+      expect(signupCodesQuery.is).toHaveBeenCalledWith('used_at', null)
+    })
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'How many' }), {
+      target: { value: '5' },
+    })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Expires in' }), {
+      target: { value: '14' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note (optional)' }), {
+      target: { value: 'New hires' },
+    })
+    const timeoutSpy = vi.spyOn(window, 'setTimeout')
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+
+    expect(await screen.findByText('PUP-ONE-TIME')).toBeInTheDocument()
+    expect(mocks.invoke).toHaveBeenCalledWith('auth-api', {
+      body: { action: 'create-code', count: 5, days: 14, note: 'New hires' },
+    })
+    await waitFor(() =>
+      expect(timeoutSpy.mock.calls.some(([, delay]) => delay === 60_000)).toBe(true),
+    )
+    const clearCodes = timeoutSpy.mock.calls.find(([, delay]) => delay === 60_000)?.[0]
+    expect(typeof clearCodes).toBe('function')
+    if (typeof clearCodes === 'function') act(() => clearCodes())
+    expect(screen.queryByText('PUP-ONE-TIME')).not.toBeInTheDocument()
+    timeoutSpy.mockRestore()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }))
+    expect(await screen.findByText('PUP-ONE-TIME')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByText('PUP-ONE-TIME')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate and manage sign-up codes/ }))
+    expect(screen.queryByText('PUP-ONE-TIME')).not.toBeInTheDocument()
   })
 })

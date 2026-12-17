@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input } from '../components'
 import { useToast } from '../components/toastContext'
 import { AdminPanel } from './AdminPanel'
+import { InviteCodesPanel } from '../features/admin/InviteCodesPanel'
 import { RemoveProfessor } from './RemoveProfessor'
 import {
   createProfessor,
@@ -207,7 +208,11 @@ export function AdminPage() {
 
   return (
     <>
-      <AdminPanel addForm={addForm} removeForm={removeForm} />
+      <AdminPanel
+        addForm={addForm}
+        removeForm={removeForm}
+        inviteCodesForm={<InviteCodesPanel />}
+      />
 
     </>
   )

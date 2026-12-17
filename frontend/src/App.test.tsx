@@ -88,12 +88,18 @@ describe('App', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ask for Access' }))
-    expect(screen.getByRole('dialog', { name: 'Request access' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Name' })).toBeRequired()
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByRole('dialog', { name: 'Create account' })).toBeInTheDocument()
+    expect(screen.getByText('Enter the code from your admin')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Full name' })).toBeRequired()
+    expect(screen.getByRole('textbox', { name: 'Student ID' })).toBeRequired()
     expect(screen.getByRole('textbox', { name: 'Program' })).toBeRequired()
     expect(screen.getByRole('textbox', { name: 'Section' })).toBeRequired()
     expect(screen.getByRole('textbox', { name: 'Email' })).toHaveAttribute('type', 'email')
+    expect(screen.getByRole('textbox', { name: 'Verification code' })).toHaveAttribute(
+      'maxLength',
+      '6',
+    )
   })
 
   it('opens the landing-page login dialog when a protected route requires authentication', () => {

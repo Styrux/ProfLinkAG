@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 
+import { getAuthApiErrorMessage } from '../features/auth/authApi'
 import { getSupabaseClient } from '../lib/supabase'
 import type { AppUser } from '../types/auth'
 import type { UserRole } from '../types/auth'
@@ -63,19 +64,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : null
 
   async function signIn(studentId: string, password: string): Promise<UserRole> {
-    const { data, error } = await getSupabaseClient().auth.signInWithPassword({
-      email: `${studentId.toLowerCase()}@proflink.app`,
-      password,
+    const supabase = getSupabaseClient()
+    const { data, error } = await supabase.functions.invoke<{
+      access_token?: string
+      refresh_token?: string
+    }>('auth-api', {
+      body: { action: 'login', studentId, password },
     })
-    if (error) throw error
+    if (error) throw new Error(await getAuthApiErrorMessage(error))
+    if (!data?.access_token || !data.refresh_token) {
+      throw new Error('Login failed. The server returned an invalid session.')
+    }
 
-    const signedInRole = data.user.app_metadata.role
+    const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    })
+    if (sessionError) throw sessionError
+
+    const signedInRole = sessionData.user?.app_metadata.role
     if (signedInRole !== 'admin' && signedInRole !== 'user') {
-      await getSupabaseClient().auth.signOut()
+      await supabase.auth.signOut()
       throw new Error('This account does not have an authorized ProfLink role.')
     }
 
-    setSession(data.session)
+    if (!sessionData.session) {
+      throw new Error('Could not establish an authenticated session.')
+    }
+    setSession(sessionData.session)
     return signedInRole
   }
 

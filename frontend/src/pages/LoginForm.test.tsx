@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
+import { ToastProvider } from '../components/Toast'
 import { LoginForm } from './LoginForm'
 import { LoginPlaceholderPage } from './LoginPlaceholderPage'
 
@@ -8,35 +9,38 @@ const authMock = vi.hoisted(() => ({
   authError: null,
   isAuthenticated: false,
   isLoading: false,
+  invoke: vi.fn(),
   signIn: vi.fn(),
   user: null,
 }))
 
 vi.mock('../contexts/AuthContext', () => ({ useAuth: () => authMock }))
+vi.mock('../lib/supabase', () => ({
+  getSupabaseClient: () => ({ functions: { invoke: authMock.invoke } }),
+}))
 
 function renderLogin(path = '/') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/" element={<LoginForm />} />
-        <Route
-          path="/forgot-password"
-          element={<LoginPlaceholderPage title="Forgot Password?" />}
-        />
-        <Route
-          path="/privacy-terms"
-          element={<LoginPlaceholderPage title="Privacy Statement & Terms and Condition" />}
-        />
-        <Route path="/directory" element={<p>Directory destination</p>} />
-        <Route path="/admin" element={<p>Admin destination</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <ToastProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/" element={<LoginForm />} />
+          <Route
+            path="/privacy-terms"
+            element={<LoginPlaceholderPage title="Privacy Statement & Terms and Condition" />}
+          />
+          <Route path="/directory" element={<p>Directory destination</p>} />
+          <Route path="/admin" element={<p>Admin destination</p>} />
+        </Routes>
+      </MemoryRouter>
+    </ToastProvider>,
   )
 }
 
 describe('LoginForm', () => {
   beforeEach(() => {
     authMock.signIn.mockReset()
+    authMock.invoke.mockReset().mockResolvedValue({ data: null, error: null })
   })
 
   it('shows required sign-in fields and account links', () => {
@@ -45,22 +49,31 @@ describe('LoginForm', () => {
     expect(screen.getByRole('heading', { name: 'Log into ProfLink!' })).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'Student ID' })).toBeRequired()
     expect(screen.getByLabelText('Password')).toBeRequired()
-    expect(screen.getByRole('link', { name: 'Forgot Password?' })).toHaveAttribute(
-      'href',
-      '/forgot-password',
-    )
+    expect(screen.getByRole('button', { name: 'Forgot Password?' })).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'Privacy Statement & Terms and Condition' }),
     ).toHaveAttribute('href', '/privacy-terms')
   })
 
-  it('routes forgot-password and privacy links to their placeholder pages', () => {
-    const { unmount } = renderLogin()
-    fireEvent.click(screen.getByRole('link', { name: 'Forgot Password?' }))
-    expect(screen.getByRole('heading', { name: 'Forgot Password?' })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('This page is still in progress.')
+  it('opens the forgot-password modal and sends the supplied identifier', async () => {
+    renderLogin()
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot Password?' }))
+    expect(screen.getByRole('dialog', { name: 'Reset your password' })).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Student ID or email' }), {
+      target: { value: 'alex@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
 
-    unmount()
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'If an account matches, we sent a reset link to its email.',
+    )
+    expect(authMock.invoke).toHaveBeenCalledWith('auth-api', {
+      body: { action: 'forgot', identifier: 'alex@example.com' },
+    })
+    expect(screen.queryByRole('dialog', { name: 'Reset your password' })).not.toBeInTheDocument()
+  })
+
+  it('routes the privacy link to its placeholder page', () => {
     renderLogin()
     fireEvent.click(screen.getByRole('link', { name: 'Privacy Statement & Terms and Condition' }))
     expect(
