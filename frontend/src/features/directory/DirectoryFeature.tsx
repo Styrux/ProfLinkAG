@@ -223,11 +223,11 @@ function AddToScheduleDialog({
           <div className="flex gap-3">
             <label className="min-w-0 flex-1">
               <span className="mb-1.5 block text-sm font-medium text-slate-700">Starts</span>
-              <TimeWheel value={startTime} onChange={setStartTime} label="Starts" />
+              <TimeWheel value={startTime} onChange={setStartTime} label="Start" />
             </label>
             <label className="min-w-0 flex-1">
               <span className="mb-1.5 block text-sm font-medium text-slate-700">Ends</span>
-              <TimeWheel value={endTime} onChange={setEndTime} label="Ends" />
+              <TimeWheel value={endTime} onChange={setEndTime} label="End" />
             </label>
           </div>
 

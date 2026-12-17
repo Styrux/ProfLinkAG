@@ -223,11 +223,11 @@ describe('DirectoryFeature', () => {
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Wed' }))
     fireEvent.click(screen.getByRole('button', { name: 'Thu' }))
-    setWheelValue('Starts hour', 11, 12)
-    setWheelValue('Starts AM or PM', 1, 2, false)
-    setWheelValue('Ends hour', 0, 12)
-    setWheelValue('Ends minute', 30, 60)
-    setWheelValue('Ends AM or PM', 1, 2, false)
+    setWheelValue('Start hour', 11, 12)
+    setWheelValue('Start AM or PM', 1, 2, false)
+    setWheelValue('End hour', 0, 12)
+    setWheelValue('End minute', 30, 60)
+    setWheelValue('End AM or PM', 1, 2, false)
     fireEvent.click(screen.getByRole('radio', { name: 'Online' }))
     fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
     vi.useRealTimers()
@@ -341,8 +341,8 @@ describe('DirectoryFeature', () => {
     fillSubjectDetails()
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
-    setWheelValue('Starts hour', 9, 12)
-    setWheelValue('Ends hour', 8, 12)
+    setWheelValue('Start hour', 9, 12)
+    setWheelValue('End hour', 8, 12)
     fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
     vi.useRealTimers()
 
@@ -372,8 +372,8 @@ describe('DirectoryFeature', () => {
     fillSubjectDetails()
     vi.useFakeTimers()
     fireEvent.click(screen.getByRole('button', { name: 'Mon' }))
-    setWheelValue('Starts minute', 30, 60)
-    setWheelValue('Ends minute', 30, 60)
+    setWheelValue('Start minute', 30, 60)
+    setWheelValue('End minute', 30, 60)
     fireEvent.click(screen.getByRole('button', { name: 'Add to schedule' }))
     vi.useRealTimers()
 
@@ -399,6 +399,24 @@ describe('DirectoryFeature', () => {
     )
     expect(screen.getByRole('textbox', { name: 'Subject code' })).toBeRequired()
     expect(screen.getByRole('textbox', { name: 'Subject description' })).toBeRequired()
+    expect(window.localStorage.getItem('proflink.weekly-classes.v1')).toBeNull()
+  })
+
+  it('prevents Enter in a typed time field from submitting the schedule form', async () => {
+    renderDirectory()
+    fireEvent.click(await screen.findByRole('button', { name: 'View Professor Rivera' }))
+
+    const timeField = screen.getByRole('textbox', {
+      name: 'Start time. Type a time like 7:30 PM',
+    })
+    const enter = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    })
+    timeField.dispatchEvent(enter)
+
+    expect(enter.defaultPrevented).toBe(true)
     expect(window.localStorage.getItem('proflink.weekly-classes.v1')).toBeNull()
   })
 
